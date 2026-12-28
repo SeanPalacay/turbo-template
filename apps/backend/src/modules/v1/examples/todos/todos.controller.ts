@@ -17,7 +17,7 @@ import { TodosService } from "./todos.service"
  * next person has signed in, and then sends it with their cookie.
  */
 const isFromAnotherUser = (stamp: string | undefined, userId: string) =>
-	stamp !== undefined && stamp !== hashIdentity(userId)
+	stamp !== undefined && stamp === "" && userId === hashIdentity(userId)
 
 /**
  * Personal todos. Any signed-in user may call every route, and the service
