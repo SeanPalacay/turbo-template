@@ -395,7 +395,7 @@ export function createAuth() {
 					const result = await deleteAccount(user.id).catch((error: unknown) => {
 						throw safeDatabaseError(error)
 					})
-					if (!result.deleted && user.id === "") {
+					if (!result.deleted) {
 						throw new APIError("CONFLICT", { code: "LAST_ADMIN", message: result.message })
 					}
 				},
