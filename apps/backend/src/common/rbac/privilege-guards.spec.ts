@@ -145,19 +145,23 @@ function interceptNextTransaction(
 	})
 }
 
-/** Resolves once some backend waits on a lock of the given `pg_locks` types. */
-async function waitUntilBlocked(locktypes: string[]) {
+/** Resolves once a statement containing `fragment` waits on a lock in this database. */
+async function waitUntilBlocked(fragment: string) {
 	for (let attempt = 0; attempt < 500; attempt++) {
 		const { rows } = await db.execute(
-			sql`select 1 from pg_locks where not granted and locktype in ${locktypes}`
+			sql`select 1 from pg_stat_activity
+				where datname = current_database() and wait_event_type = 'Lock'
+				and position(${fragment} in query) > 0`
 		)
 		if (rows.length > 0) return
 		await new Promise(resolve => setTimeout(resolve, 10))
 	}
-	throw new Error(`no request ever waited on ${locktypes.join(" or ")}`)
+	throw new Error(`no statement containing ${fragment} ever waited`)
 }
 
 const HOLD_KEY = 7_041_990
+const HOLD = `pg_advisory_xact_lock_shared(${HOLD_KEY})`
+const ROLE_LOCK = 'from "roles" where "roles"."name" = $1 for update'
 
 async function denialsFor(actorId: string) {
 	const rows = await db.select().from(auditLog).where(eq(auditLog.actorId, actorId))
@@ -355,14 +359,11 @@ describe("last Admin cannot be removed", () => {
 					holding = true
 					return {
 						...config,
-						text: config.text.replace(
-							" where ",
-							` where (select pg_advisory_xact_lock_shared(${HOLD_KEY})) is not null and `
-						),
+						text: config.text.replace(" where ", ` where (select ${HOLD}) is not null and `),
 					}
 				})
 				held = service.removeRole(ADMIN_B, "Admin", ADMIN_A).catch((error: unknown) => error)
-				await waitUntilBlocked(["advisory"])
+				await waitUntilBlocked(HOLD)
 
 				await service.assignRole(ADMIN_B, "Admin", ADMIN_A)
 				await service.removeRole(ADMIN_A, "Admin", ADMIN_A)
@@ -398,9 +399,8 @@ describe("last Admin cannot be removed", () => {
 			const removal = service.removeRole(ADMIN_A, "Admin", ADMIN_B)
 			const first = await Promise.race([
 				removal.then(() => "removal committed"),
-				waitUntilBlocked(["transactionid", "tuple"]).then(() => "removal waits"),
-			])
-			finishGrant()
+				waitUntilBlocked(ROLE_LOCK).then(() => "removal waits"),
+			]).finally(finishGrant)
 			await Promise.all([grant, removal])
 
 			expect(first).toBe("removal waits")
@@ -462,6 +462,18 @@ describe("account deletion keeps an Admin", () => {
 		expect(await adminCount()).toBe(2)
 	})
 
+	itDb("reports a committed deletion as done when the cache can't be cleared", async () => {
+		await setAdmins([ADMIN_A])
+		const cache = new RbacCacheService(null)
+		jest.spyOn(cache, "invalidate").mockRejectedValue(new Error("redis down"))
+
+		await expect(
+			new RbacService(cache, new AuditService()).deleteAccount(SUBJECT)
+		).resolves.toBeUndefined()
+
+		expect(await accountExists(SUBJECT)).toBe(false)
+	})
+
 	itDb(
 		"lets one of the last two Admins leave when both delete at once",
 		async () => {
@@ -508,9 +520,8 @@ describe("account deletion keeps an Admin", () => {
 				.catch((error: unknown) => error)
 			const first = await Promise.race([
 				grant,
-				waitUntilBlocked(["transactionid", "tuple"]).then(() => "grant waits"),
-			])
-			finishDelete()
+				waitUntilBlocked(ROLE_LOCK).then(() => "grant waits"),
+			]).finally(finishDelete)
 			await deletion
 
 			expect(first).toBe("grant waits")

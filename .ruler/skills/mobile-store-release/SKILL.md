@@ -180,9 +180,9 @@ Four decisions worth not reversing by accident:
   sign-out, and for the same privacy reason in reverse: a mistyped password
   must not detach a still-signed-in user from their own crash reports.
 
-Deletion writes no `audit_log` entry. `audit_log` has one enforcement point —
-the backend's audit service — and `@repo/auth` cannot reach it without
-duplicating the insert its append-only rule depends on.
+An ordinary deletion writes no `audit_log` entry. An Admin's deletion and the
+last Admin's refusal do. Only the backend's audit service writes that table, so
+the backend registers the deletion with `@repo/auth` (`setAccountDeletion`).
 
 **Remaining gap:** the web app has no deletion UI. Apple's requirement is
 satisfied by the mobile flow, and the privacy policy currently routes web

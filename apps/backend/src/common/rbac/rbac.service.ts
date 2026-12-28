@@ -345,7 +345,10 @@ export class RbacService {
 			}
 		)
 
-		await this.cacheService.invalidate(userId)
+		// The account is gone, and so are its sessions. Failing here would report a
+		// finished deletion as an error and skip Better Auth's cleanup. The cache
+		// service logs the failure, and the entry expires on its own.
+		await this.cacheService.invalidate(userId).catch(() => {})
 	}
 
 	/**

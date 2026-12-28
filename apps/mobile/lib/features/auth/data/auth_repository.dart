@@ -193,6 +193,8 @@ class AuthRepository {
       // `freshAge`. Re-authenticating is the only way through.
       case 'SESSION_EXPIRED':
         return DeleteAccountFailure.reauthenticationRequired;
+      case 'LAST_ADMIN':
+        return DeleteAccountFailure.lastAdmin;
       default:
         return DeleteAccountFailure.unknown;
     }
@@ -240,6 +242,9 @@ enum DeleteAccountFailure {
   /// The session is older than `freshAge`. The user must sign in again before
   /// a destructive action is allowed.
   reauthenticationRequired,
+
+  /// The account is the only Admin left. Another Admin has to be added first.
+  lastAdmin,
 
   /// `user.deleteUser.enabled` is off on the server, so the route does not
   /// exist. A misconfiguration, not a user error.

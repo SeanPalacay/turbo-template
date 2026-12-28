@@ -328,6 +328,13 @@ void main() {
       );
     });
 
+    test('the last Admin is told why, not asked to try again', () async {
+      expect(
+        await failureFor(statusCode: 409, body: {'code': 'LAST_ADMIN'}),
+        DeleteAccountFailure.lastAdmin,
+      );
+    });
+
     test('a 404 means the server never enabled deletion', () async {
       // Better Auth 404s /delete-user unless user.deleteUser.enabled is set.
       // Distinct from a user error: nothing the user types can fix it.

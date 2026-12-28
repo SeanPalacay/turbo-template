@@ -1,6 +1,6 @@
 import { type INestApplication } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@jest/globals"
+import { afterAll, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals"
 import { eq, inArray, like } from "drizzle-orm"
 import request from "supertest"
 import { type App } from "supertest/types"
@@ -10,6 +10,7 @@ import { auditLog, roles, sessions, userRoles, users, verifications } from "@rep
 
 import { createApplication } from "../src/bootstrap"
 import { db } from "../src/common/database/database.client"
+import { RbacCacheService } from "../src/common/rbac/rbac-cache.service"
 
 const PASSWORD = "account-deletion-1"
 const EMAIL_PREFIX = "account-deletion-"
@@ -32,9 +33,12 @@ describe("Account deletion (e2e)", () => {
 	beforeEach(removeTestAccounts)
 
 	afterAll(async () => {
-		await removeTestAccounts()
-		if (setAside.length) await db.insert(userRoles).values(setAside).onConflictDoNothing()
-		await app.close()
+		try {
+			if (setAside.length) await db.insert(userRoles).values(setAside).onConflictDoNothing()
+			await removeTestAccounts()
+		} finally {
+			await app.close()
+		}
 	})
 
 	async function removeTestAccounts() {
@@ -78,6 +82,15 @@ describe("Account deletion (e2e)", () => {
 	})
 	const auditOf = (id: string) => db.select().from(auditLog).where(eq(auditLog.targetId, id))
 
+	const addResetToken = (id: string) =>
+		db.insert(verifications).values({
+			identifier: `reset-password:${randomUUID()}`,
+			value: id,
+			expiresAt: new Date(Date.now() + 60_000),
+		})
+	const resetTokensOf = (id: string) =>
+		db.select().from(verifications).where(eq(verifications.value, id))
+
 	it("refuses the last Admin, keeps the account and records the refusal", async () => {
 		const admin = await signUp({ admin: true })
 		const before = await rowsOf(admin.id)
@@ -108,11 +121,7 @@ describe("Account deletion (e2e)", () => {
 	it("deletes an Admin while another remains, and clears the orphaned rows", async () => {
 		const leaver = await signUp({ admin: true })
 		const other = await signUp({ admin: true })
-		await db.insert(verifications).values({
-			identifier: `reset-password:${randomUUID()}`,
-			value: leaver.id,
-			expiresAt: new Date(Date.now() + 60_000),
-		})
+		await addResetToken(leaver.id)
 
 		const response = await deleteAccount(leaver.cookie)
 
@@ -120,9 +129,7 @@ describe("Account deletion (e2e)", () => {
 		expect(response.body).toEqual({ success: true, message: "User deleted" })
 		expect(await rowsOf(leaver.id)).toEqual({ users: 0, roles: 0, sessions: 0 })
 		expect(await rowsOf(other.id)).toMatchObject({ users: 1, roles: 1 })
-		expect(
-			await db.select().from(verifications).where(eq(verifications.value, leaver.id))
-		).toHaveLength(0)
+		expect(await resetTokensOf(leaver.id)).toHaveLength(0)
 		expect(await auditOf(leaver.id)).toEqual([
 			expect.objectContaining({ action: "account.delete", outcome: "success" }),
 		])
@@ -139,7 +146,25 @@ describe("Account deletion (e2e)", () => {
 		expect(await auditOf(leaver.id)).toHaveLength(0)
 	})
 
-	it("lets only one of the last two Admins leave when both delete at once", async () => {
+	it("finishes the deletion when the permission cache can't be cleared", async () => {
+		await signUp({ admin: true })
+		const leaver = await signUp({ admin: false })
+		await addResetToken(leaver.id)
+		const invalidate = jest
+			.spyOn(app.get(RbacCacheService, { strict: false }), "invalidate")
+			.mockRejectedValue(new Error("redis down"))
+
+		const response = await deleteAccount(leaver.cookie)
+		invalidate.mockRestore()
+
+		expect(response.status).toBe(200)
+		expect(String(response.headers["set-cookie"])).toMatch(/session_token=;/)
+		expect(await resetTokensOf(leaver.id)).toHaveLength(0)
+	})
+
+	// One round, so it shows what the callers get. The lock itself is tested in
+	// privilege-guards.spec.ts.
+	it("answers one 200 and one 409 when the last two Admins delete at once", async () => {
 		const pair = [await signUp({ admin: true }), await signUp({ admin: true })]
 
 		const responses = await Promise.all(pair.map(({ cookie }) => deleteAccount(cookie)))

@@ -92,6 +92,9 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
             'You can delete it without one.';
       case DeleteAccountFailure.reauthenticationRequired:
         return 'For your security, sign in again before deleting your account.';
+      case DeleteAccountFailure.lastAdmin:
+        return 'You are the only Admin. Make someone else an Admin before '
+            'deleting your account.';
       case DeleteAccountFailure.notEnabled:
         return 'Account deletion is unavailable right now. Please contact support.';
       case DeleteAccountFailure.unknown:
