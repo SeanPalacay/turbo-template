@@ -7,6 +7,9 @@
 export { v1Contract } from "./modules/v1/v1.contract.js"
 export type { V1Contract, V1Inputs, V1Outputs } from "./modules/v1/v1.contract.js"
 
+// Identity check for writes that can be sent later than they were made
+export { hashIdentity } from "./common/identity-stamp.js"
+
 // Example todos schemas + types
 export {
 	TodoSchema,

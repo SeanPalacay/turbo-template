@@ -117,7 +117,7 @@ void test("expired and wrong-account sessions sign in without installing stored 
 })
 
 void test("logout journeys never read or install even a valid shared session", async () => {
-	for (const id of ["sign-out", "personal-cache", "clear-cache-on-logout"]) {
+	for (const id of ["sign-out", "personal-cache", "clear-cache-on-logout", "queued-todo-owner"]) {
 		assert.deepEqual(await sessionEvents(id, { user: { email: "member@example.test" } }), [
 			"sign in",
 		])

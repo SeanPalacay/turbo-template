@@ -14,7 +14,7 @@ import {
 // moment, so a device handover fired user A's queued writes as user B.
 
 beforeEach(() => {
-	window.localStorage.clear()
+	writeCacheIdentity(null)
 })
 
 /** Register a paused mutation carrying `variables` on a real QueryClient. */

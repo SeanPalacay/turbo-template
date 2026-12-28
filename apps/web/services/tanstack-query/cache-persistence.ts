@@ -21,6 +21,8 @@
 import { dehydrate } from "@tanstack/react-query"
 import { del, get, keys, set } from "idb-keyval"
 
+import { hashIdentity } from "@repo/contracts"
+
 import { isPersistedCacheRestoring } from "./persisted-cache-restore"
 import {
 	getQueryClient,
@@ -58,20 +60,6 @@ export const ANONYMOUS_CACHE_IDENTITY = "anon"
 
 /** localStorage slot holding the *hashed* id of the last known signed-in user. */
 const IDENTITY_STORAGE_KEY = "turbo-template-cache-identity"
-
-/**
- * FNV-1a. Not a security boundary — it only namespaces cache buckets. Hashing
- * keeps the raw user id out of localStorage, where it would be one more
- * durable identifier sitting on a shared profile.
- */
-function hashIdentity(userId: string): string {
-	let hash = 0x811c9dc5
-	for (let i = 0; i < userId.length; i++) {
-		hash ^= userId.charCodeAt(i)
-		hash = Math.imul(hash, 0x01000193) >>> 0
-	}
-	return hash.toString(36)
-}
 
 /** The IndexedDB key for a given identity. */
 export function persistedCacheKeyFor(identity: string): string {
@@ -129,11 +117,18 @@ export async function flushPersistedQueryCache(): Promise<void> {
 }
 
 /**
+ * Whose page this tab shows. `localStorage` is shared, so another tab signing
+ * in or out must not change it.
+ */
+let tabIdentity: string | null = null
+
+/**
  * Current cache identity, read synchronously so the persister can derive its
  * key on every storage call without waiting on a session round-trip.
  */
 export function readCacheIdentity(): string {
 	if (typeof window === "undefined") return ANONYMOUS_CACHE_IDENTITY
+	if (tabIdentity) return tabIdentity
 
 	try {
 		return window.localStorage.getItem(IDENTITY_STORAGE_KEY) || ANONYMOUS_CACHE_IDENTITY
@@ -148,14 +143,12 @@ export function readCacheIdentity(): string {
 export function writeCacheIdentity(userId: string | null | undefined): void {
 	if (typeof window === "undefined") return
 
+	tabIdentity = userId ? hashIdentity(userId) : null
 	try {
-		if (!userId) {
-			window.localStorage.removeItem(IDENTITY_STORAGE_KEY)
-			return
-		}
-		window.localStorage.setItem(IDENTITY_STORAGE_KEY, hashIdentity(userId))
+		if (tabIdentity) window.localStorage.setItem(IDENTITY_STORAGE_KEY, tabIdentity)
+		else window.localStorage.removeItem(IDENTITY_STORAGE_KEY)
 	} catch {
-		// Storage unavailable — the anonymous bucket is the safe default.
+		// Storage unavailable: this tab still knows, and the next load starts anonymous.
 	}
 }
 

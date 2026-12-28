@@ -13,6 +13,8 @@ import type { Todo } from "@repo/contracts"
 import { api } from "@/core/lib/api-client"
 import { ApiError } from "@/core/lib/api-error"
 import {
+	dropForeignWrite,
+	identityInput,
 	stampIdentity,
 	type IdentityStamped,
 } from "@/services/tanstack-query/paused-mutation-identity"
@@ -42,6 +44,8 @@ type UpdateTodoVars = {
 	completed: boolean
 	idempotencyKey: string
 } & IdentityStamped
+// `null` is a write the backend refused as another user's. See `dropForeignWrite`.
+type DeletedTodo = { success: boolean; id: number } | null
 type DeleteTodoVars = { id: number; idempotencyKey: string } & IdentityStamped
 
 export const todosKeys = {
@@ -96,10 +100,12 @@ function rollbackTodos(queryClient: QueryClient, context: unknown) {
  */
 export function registerTodosMutationDefaults(queryClient: QueryClient) {
 	queryClient.setMutationDefaults(["todos", "create"], {
-		mutationFn: ({ title, completed, idempotencyKey }: CreateTodoVars) =>
-			api.example.todo.create(
-				{ title, completed },
-				{ context: { headers: { "Idempotency-Key": idempotencyKey } } }
+		mutationFn: ({ title, completed, idempotencyKey, ...stamp }: CreateTodoVars) =>
+			dropForeignWrite(
+				api.example.todo.create(
+					{ title, completed, ...identityInput(stamp) },
+					{ context: { headers: { "Idempotency-Key": idempotencyKey } } }
+				)
 			),
 		onMutate: async ({ title, completed, idempotencyKey }: CreateTodoVars) => {
 			await queryClient.cancelQueries({ queryKey: todosKeys.all })
@@ -122,11 +128,13 @@ export function registerTodosMutationDefaults(queryClient: QueryClient) {
 	})
 
 	queryClient.setMutationDefaults(["todos", "update"], {
-		mutationFn: ({ id, title, completed, idempotencyKey }: UpdateTodoVars) => {
+		mutationFn: ({ id, title, completed, idempotencyKey, ...stamp }: UpdateTodoVars) => {
 			if (typeof id !== "number") throw new Error("Cannot update optimistic todo")
-			return api.example.todo.update(
-				{ id, title, completed },
-				{ context: { headers: { "Idempotency-Key": idempotencyKey } } }
+			return dropForeignWrite(
+				api.example.todo.update(
+					{ id, title, completed, ...identityInput(stamp) },
+					{ context: { headers: { "Idempotency-Key": idempotencyKey } } }
+				)
 			)
 		},
 		onMutate: async ({ id, title, completed }: UpdateTodoVars) => {
@@ -145,11 +153,13 @@ export function registerTodosMutationDefaults(queryClient: QueryClient) {
 	})
 
 	queryClient.setMutationDefaults(["todos", "delete"], {
-		mutationFn: ({ id, idempotencyKey }: DeleteTodoVars) => {
+		mutationFn: ({ id, idempotencyKey, ...stamp }: DeleteTodoVars) => {
 			if (typeof id !== "number") throw new Error("Cannot delete optimistic todo")
-			return api.example.todo.delete(
-				{ id },
-				{ context: { headers: { "Idempotency-Key": idempotencyKey } } }
+			return dropForeignWrite(
+				api.example.todo.delete(
+					{ id, ...identityInput(stamp) },
+					{ context: { headers: { "Idempotency-Key": idempotencyKey } } }
+				)
 			)
 		},
 		onMutate: async ({ id }: DeleteTodoVars) => {
@@ -174,7 +184,7 @@ export function useTodosQuery() {
 }
 
 export function useCreateTodoMutation() {
-	const mutation = useMutation<Todo, Error, CreateTodoVars>({
+	const mutation = useMutation<Todo | null, Error, CreateTodoVars>({
 		mutationKey: ["todos", "create"],
 	})
 
@@ -182,14 +192,14 @@ export function useCreateTodoMutation() {
 		...mutation,
 		mutate: (
 			payload: { title: string; completed: boolean },
-			options?: MutateOptions<Todo, Error, CreateTodoVars>
+			options?: MutateOptions<Todo | null, Error, CreateTodoVars>
 		) =>
 			mutation.mutate(stampIdentity({ ...payload, idempotencyKey: crypto.randomUUID() }), options),
 	}
 }
 
 export function useToggleTodoMutation() {
-	const mutation = useMutation<Todo, Error, UpdateTodoVars>({
+	const mutation = useMutation<Todo | null, Error, UpdateTodoVars>({
 		mutationKey: ["todos", "update"],
 	})
 
@@ -197,7 +207,7 @@ export function useToggleTodoMutation() {
 		...mutation,
 		mutate: (
 			vars: { id: number | string; title: string; completed: boolean },
-			options?: MutateOptions<Todo, Error, UpdateTodoVars>
+			options?: MutateOptions<Todo | null, Error, UpdateTodoVars>
 		) => {
 			if (typeof vars.id !== "number") return // skip optimistic rows without a server id
 			mutation.mutate(
@@ -209,16 +219,13 @@ export function useToggleTodoMutation() {
 }
 
 export function useDeleteTodoMutation() {
-	const mutation = useMutation<{ success: boolean; id: number }, Error, DeleteTodoVars>({
+	const mutation = useMutation<DeletedTodo, Error, DeleteTodoVars>({
 		mutationKey: ["todos", "delete"],
 	})
 
 	return {
 		...mutation,
-		mutate: (
-			id: number | string,
-			options?: MutateOptions<{ success: boolean; id: number }, Error, DeleteTodoVars>
-		) => {
+		mutate: (id: number | string, options?: MutateOptions<DeletedTodo, Error, DeleteTodoVars>) => {
 			if (typeof id !== "number") return // skip optimistic rows without a server id
 			mutation.mutate(stampIdentity({ id, idempotencyKey: crypto.randomUUID() }), options)
 		},

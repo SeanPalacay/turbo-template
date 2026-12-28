@@ -28,6 +28,8 @@ jest.mock("@orpc/server", () => ({
 	})),
 }))
 
+jest.mock("@repo/contracts", () => ({ hashIdentity: jest.fn() }))
+
 jest.mock("@/config/api-versions.config", () => ({
 	v1: {
 		example: {

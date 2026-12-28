@@ -4,6 +4,7 @@ import { eq, inArray } from "drizzle-orm"
 import request from "supertest"
 import type { App } from "supertest/types"
 
+import { hashIdentity } from "@repo/contracts"
 import { tickets, todos, users } from "@repo/db/schema"
 
 import { createApplication } from "@/bootstrap"
@@ -109,22 +110,26 @@ describe("generated contract access and input validation", () => {
 		return response
 	}
 
-	/** Todos are personal, so a request that names one needs one the actor owns. */
-	async function withOwnTodo(route: ContractRoute, fixture: ContractRequest, actor: Actor) {
-		if (actor === "anonymous" || !/^example\.todo\.(get|update|delete)$/.test(route.id))
+	/** Todos are personal, so a request needs the actor's own todo and identity stamp. */
+	async function asOwnTodo(route: ContractRoute, fixture: ContractRequest, actor: Actor) {
+		if (actor === "anonymous" || !/^example\.todo\.(get|create|update|delete)$/.test(route.id))
 			return fixture
 		const [owner] = await db
 			.select({ id: users.id })
 			.from(users)
 			.where(eq(users.email, emails[actor]))
 		if (!owner) throw new Error(`No ${actor} account for contract e2e tests`)
+		const own = fixture.body?.identity
+			? { ...fixture, body: { ...fixture.body, identity: hashIdentity(owner.id) } }
+			: fixture
+		if (route.id === "example.todo.create") return own
 		const [todo] = await db
 			.insert(todos)
 			.values({ title: "Contract access fixture", authorId: owner.id })
 			.returning({ id: todos.id })
 		if (!todo) throw new Error("Could not create a todo for contract e2e tests")
 		createdTodos.push(todo.id)
-		return { ...fixture, path: route.path.replace("{id}", String(todo.id)) }
+		return { ...own, path: route.path.replace("{id}", String(todo.id)) }
 	}
 
 	async function status(
@@ -133,7 +138,7 @@ describe("generated contract access and input validation", () => {
 		actor: Actor,
 		expected: 200 | 400 | 401 | 403
 	) {
-		const sent = expected === 200 ? await withOwnTodo(route, fixture, actor) : fixture
+		const sent = expected === 200 ? await asOwnTodo(route, fixture, actor) : fixture
 		const response = await send(route, sent, actor, expected === 200)
 		const body: unknown = response.body
 		if (

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { hashIdentity } from "@repo/contracts"
+
 // Nothing sensitive reaches IndexedDB, buckets are per-identity,
 // and sign-out removes every bucket from disk.
 
@@ -64,6 +66,7 @@ beforeEach(() => {
 	failures.keys = 0
 	failures.set = 0
 	window.localStorage.clear()
+	writeCacheIdentity(null)
 	getQueryClient().clear()
 	markPersistedCacheRestored()
 })
@@ -96,6 +99,22 @@ describe("cache identity", () => {
 
 		expect(first).not.toBe(second)
 		expect(readCacheIdentity()).toBe(first)
+	})
+
+	it("belongs to this tab, whatever another tab stores or clears", () => {
+		writeCacheIdentity("user-a")
+
+		window.localStorage.setItem("turbo-template-cache-identity", hashIdentity("user-b"))
+		expect(readCacheIdentity()).toBe(hashIdentity("user-a"))
+
+		window.localStorage.removeItem("turbo-template-cache-identity")
+		expect(readCacheIdentity()).toBe(hashIdentity("user-a"))
+	})
+
+	it("is the last stored one until this tab knows its own", () => {
+		window.localStorage.setItem("turbo-template-cache-identity", hashIdentity("user-b"))
+
+		expect(readCacheIdentity()).toBe(hashIdentity("user-b"))
 	})
 
 	it("returns to the anonymous bucket when the identity is cleared", () => {

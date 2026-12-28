@@ -129,6 +129,14 @@ describe("createApiClient", () => {
 		expect(error).toHaveProperty("retryAfter", undefined)
 	})
 
+	it("keeps the contract's error code", async () => {
+		fetchMock.mockResolvedValue(
+			respond(409, { defined: true, code: "IDENTITY_MISMATCH", status: 409, message: "Refused" })
+		)
+		const error: unknown = await api.example.todo.delete({ id: 1 }).catch((e: unknown) => e)
+		expect(error).toMatchObject({ status: 409, code: "IDENTITY_MISMATCH", message: "Refused" })
+	})
+
 	it("adds transport headers and cache mode (the server variant's cookie forwarding)", async () => {
 		const server = createApiClient({
 			baseUrl: () => "http://backend:3000/api/v1",
