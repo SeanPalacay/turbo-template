@@ -16,6 +16,12 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import {
+	COMMENT_LINE,
+	gitGrep,
+	linesPerWorkspace,
+	SOURCE,
+} from "../tooling/eslint/comment-ceiling.mjs"
 import { isAgentPr } from "../tooling/eslint/guardrail-loop.mjs"
 
 /**
@@ -539,31 +545,6 @@ function filesAt(rev, paths) {
 	return files
 }
 
-const SOURCE = ["*.ts", "*.tsx", "*.js", "*.mjs", "*.cjs", "*.dart"].map(ext => `:(glob)**/${ext}`)
-
-/** Generated files: nobody edits their comments. */
-const GENERATED = [
-	...["freezed", "g", "gr", "mocks"].map(kind => `**/*.${kind}.dart`),
-	"**/dist/**",
-	"**/.next/**",
-].map(glob => `:(exclude,glob)${glob}`)
-
-/**
- * `git grep` with exit code 1 (no match) treated as no lines, not an error.
- *
- * @param {string[]} args
- */
-function gitGrep(args) {
-	try {
-		return run("git", ["grep", ...args])
-			.split("\n")
-			.filter(Boolean)
-	} catch (error) {
-		if (error && typeof error === "object" && "status" in error && error.status === 1) return []
-		throw error
-	}
-}
-
 /** @param {string} rev @param {string} pattern @param {string[]} pathspecs */
 function grepCounts(rev, pattern, pathspecs) {
 	return gitGrep(["-c", "-E", pattern, rev, "--", ...pathspecs]).map(line =>
@@ -583,20 +564,16 @@ function escapesAt(rev) {
 
 /** @param {string} rev */
 function commentsAt(rev) {
-	const workspaces = run("git", ["ls-tree", "-r", "--name-only", rev])
-		.split("\n")
-		.filter(path => /^(apps|packages|tooling)\/[^/]+\/package\.json$/.test(path))
-		.map(path => path.replace(/\/package\.json$/, ""))
-	/** @type {Record<string, { comment: number, total: number }>} */
-	const byWorkspace = {}
-	for (const workspace of workspaces) {
-		const specs = [...SOURCE.map(spec => spec.replace("**/", `${workspace}/**/`)), ...GENERATED]
-		byWorkspace[workspace] = {
-			comment: sum(grepCounts(rev, "^[[:space:]]*(//|/\\*|\\*)", specs)),
-			total: sum(grepCounts(rev, "", specs)),
-		}
-	}
-	return commentDensity(byWorkspace)
+	const comment = linesPerWorkspace(COMMENT_LINE, { rev })
+	const total = linesPerWorkspace("", { rev })
+	return commentDensity(
+		Object.fromEntries(
+			Object.keys(total).map(workspace => [
+				workspace,
+				{ comment: comment[workspace] ?? 0, total: total[workspace] ?? 0 },
+			])
+		)
+	)
 }
 
 /** @param {string} rev @param {string} folder @param {RegExp} pattern */

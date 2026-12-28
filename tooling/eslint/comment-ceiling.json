@@ -1,0 +1,13 @@
+{
+	"apps/backend": 2843,
+	"apps/mobile": 1446,
+	"apps/web": 2302,
+	"packages/auth": 556,
+	"packages/contracts": 370,
+	"packages/db": 233,
+	"packages/e2e-web": 648,
+	"packages/observability": 160,
+	"tooling/eslint": 947,
+	"tooling/prettier": 23,
+	"tooling/typescript": 0
+}

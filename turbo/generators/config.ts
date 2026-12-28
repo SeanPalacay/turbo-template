@@ -37,10 +37,12 @@ export default function generator(plop: PlopTypes.NodePlopAPI): void {
 				return [
 					`Created ${plan.files.length} files and registered ${kebab} in ${[...new Set(plan.edits.map(e => e.path))].join(", ")}.`,
 					"Next:",
-					"  1. pnpm db:generate   (writes the migration for the new table; review it in its own commit)",
-					`  2. render <${plan.names.pascal}View /> from a page under apps/web/app/`,
-					`  3. Complete the "${kebab}" routes, steps and Playwright spec in packages/e2e-web/feature-map.ts. The feature map test fails until then.`,
-					"  4. pnpm lint && pnpm typecheck && pnpm test",
+					`  1. rename "title" and add fields in packages/contracts/src/modules/v1/${kebab}/${kebab}.schema.ts and in the ${plan.names.camel} table in packages/db/src/schema.ts, then fix the type errors`,
+					"  2. pnpm db:generate   (writes the migration for the new table; review it in its own commit)",
+					`  3. every route allows any signed-in user, for their own rows. For a permission, add it to the RBAC catalog, replace @Authenticated() with @RequirePermissions("resource:action") in ${kebab}.controller.ts, and update its spec.`,
+					`  4. render <${plan.names.pascal}View /> from a page under apps/web/app/`,
+					`  5. Complete the "${kebab}" routes, steps and Playwright spec in packages/e2e-web/feature-map.ts. The feature map test fails until then.`,
+					"  6. pnpm lint && pnpm typecheck && pnpm test",
 				].join("\n")
 			},
 		],

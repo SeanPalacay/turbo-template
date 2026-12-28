@@ -6,8 +6,6 @@ import type { V1Inputs } from "@repo/contracts"
 
 import { api } from "@/core/lib/api-client"
 
-// The key is generated once per submit and travels with the variables, so a
-// retry of the same submit reuses it and the server creates one row.
 type Create{{pascal}}Vars = V1Inputs["{{camel}}"]["create"] & { idempotencyKey: string }
 
 export const {{camel}}Keys = {
@@ -21,7 +19,6 @@ export function use{{pascal}}Query() {
 export function useCreate{{pascal}}Mutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		// Do not persist an offline mutation without registered replay defaults.
 		networkMode: "always",
 		mutationFn: ({ idempotencyKey, ...input }: Create{{pascal}}Vars) =>
 			api.{{camel}}.create(input, {

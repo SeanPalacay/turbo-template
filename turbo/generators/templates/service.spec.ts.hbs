@@ -4,8 +4,6 @@ jest.mock("@repo/db/schema", () => ({
 	{{camel}}: { authorId: "{{snake}}.authorId", createdAt: "{{snake}}.createdAt" },
 }))
 
-// @orpc/server is ESM-only and unit Jest loads CommonJS; the service only
-// needs ORPCError.
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
 		constructor(
@@ -17,7 +15,6 @@ jest.mock("@orpc/server", () => ({
 	},
 }))
 
-// Filters become plain data, so each test can assert the exact `where`.
 jest.mock("drizzle-orm", () => ({
 	eq: (column: unknown, value: unknown) => ({ eq: [column, value] }),
 	desc: (column: unknown) => ({ desc: column }),
