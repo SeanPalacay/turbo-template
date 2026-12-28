@@ -161,7 +161,7 @@ export function commentDensity(byWorkspace) {
 
 /** Anything that looks like a finding's title, so that a misspelled one is not skipped. */
 const FINDING_HEADING =
-	/^\s*(?:#+\s+(?:\*\*)?findings?\s+#?\d|(?:[-+*>]\s+)*\*\*(?:findings?\s+#?\d|\d+\.\s))/i
+	/^\s*(?:#+\s+(?:\*\*)?findings?\s+#?\d|(?:(?:[-+*>]|\d+\.|\[.\])\s+)*\*\*(?:findings?\s+#?\d|\d+(?:\.(?!\d)|\s+\()))/i
 const FINDING_MARKER = /^\*\*Finding \d+ \((open|fixed|accepted)\)\.\*\*/
 
 /**

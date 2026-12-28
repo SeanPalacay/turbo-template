@@ -474,6 +474,10 @@ describe("countFindings", () => {
 			"**finding 1 (open).** Wrong case.",
 			"- **Finding 1 (open).** In a list.",
 			"### Finding 1 (open)",
+			"1. **Finding 1 (open).** In a numbered list.",
+			"- [ ] **Finding 1 (open).** In a task list.",
+			"**1.** Old style, bold number.",
+			"**1 (open).** No word.",
 			"  **Finding 1 (open).** Indented.",
 			"**Finding #1 (open).** Number sign.",
 			"**Finding 1a (open).** Letter.",
@@ -494,6 +498,7 @@ describe("countFindings", () => {
 			"## 1. A section",
 			"**2026-12-23** a date",
 			"**3 of 5 paths** fail",
+			"**1.5 seconds** is a number",
 		].join("\n")
 		assert.equal(countFindings({ "docs/specs/a.md": text }).open, 0)
 	})
