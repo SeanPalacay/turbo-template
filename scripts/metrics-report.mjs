@@ -13,7 +13,7 @@
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { isAgentPr } from "../tooling/eslint/guardrail-loop.mjs"
@@ -29,7 +29,10 @@ import { isAgentPr } from "../tooling/eslint/guardrail-loop.mjs"
  * @typedef {{ improvements: string[], regressions: string[] }} PerformanceDiff
  * @typedef {PerformanceDiff & { at: Date }} SinceLastReport
  * @typedef {{ thresholds?: { warn: number, floors: Record<string, number> }, bundle?: Record<string, number>, vitals?: Record<string, Record<string, number>>, latency?: Record<string, Record<string, number>> }} PerformanceResults
- * @typedef {{ label: string, performance?: PerformanceDiff | null, prs: PrSummary | null, reverts: number | null, guardrails: Guardrails | null, escapes: number | null, comments: CommentRow[] | null, ci: CiSummary | null }} MonthReport
+ * @typedef {{ pages: number, open: number, fixed: number, accepted: number }} Findings
+ * @typedef {{ vendored: number, local: number, lines: number }} Skills
+ * @typedef {{ comments: CommentRow[] | null, findings?: Findings | null, skills?: Skills | null, untagged?: number | null }} TreeMetrics
+ * @typedef {TreeMetrics & { label: string, performance?: PerformanceDiff | null, prs: PrSummary | null, reverts: number | null, guardrails: Guardrails | null, escapes: number | null, ci: CiSummary | null }} MonthReport
  */
 
 /**
@@ -156,6 +159,46 @@ export function commentDensity(byWorkspace) {
 		}))
 }
 
+const FINDING_HEADING = /^\*\*(?:finding\s+)?\d+\b/i
+const FINDING_MARKER = /^\*\*Finding \d+ \((open|fixed|accepted)\)\.\*\*/
+
+/**
+ * Findings on spec pages by state, from markers like `**Finding 1 (open).**` at
+ * the start of a line. A finding without a valid state is an error: leaving it
+ * out would understate the debt.
+ *
+ * @param {Record<string, string>} pages path -> contents
+ * @returns {Findings}
+ */
+export function countFindings(pages) {
+	const findings = { pages: Object.keys(pages).length, open: 0, fixed: 0, accepted: 0 }
+	for (const [path, content] of Object.entries(pages)) {
+		for (const [index, line] of content.split("\n").entries()) {
+			if (!FINDING_HEADING.test(line)) continue
+			const state = FINDING_MARKER.exec(line)?.[1]
+			if (state !== "open" && state !== "fixed" && state !== "accepted") {
+				throw new Error(
+					`${path}:${index + 1}: write the finding as "**Finding N (open|fixed|accepted).**"`
+				)
+			}
+			findings[state]++
+		}
+	}
+	return findings
+}
+
+/**
+ * List items, nested ones included, that do not start with an instruction tag.
+ *
+ * @param {string[]} contents
+ */
+export function countUntaggedInstructions(contents) {
+	return contents
+		.flatMap(content => content.split("\n"))
+		.filter(line => /^\s*(?:[-*+]|\d+\.)\s+(?!\*\*(?:Enforced|Not enforceable)\*\*)\S/.test(line))
+		.length
+}
+
 /**
  * @param {Array<{ id: number, minutes: number, conclusion: string | null }>} runs timed runs
  * @param {string[]} failedJobs "workflow / job" for each failed job attempt
@@ -228,12 +271,45 @@ export function diffPerformance(previous, current) {
 
 const NOT_MEASURED = "not measured"
 
+/** The first monthly report with generated files left out is made in January 2027. */
+const COMMENT_NOTE_UNTIL = new Date("2027-02-01T00:00:00Z")
+
+/** @type {Array<[string, (tree: TreeMetrics) => unknown]>} */
+const TREE_ROWS = [
+	[
+		"Verification debt (open findings)",
+		t => t.findings && (t.findings.pages ? t.findings.open : "n/a"),
+	],
+	[
+		"Findings: open / fixed / accepted",
+		({ findings: f }) => f && (f.pages ? `${f.open} / ${f.fixed} / ${f.accepted}` : "n/a"),
+	],
+	["Hand-written comment lines", t => t.comments?.reduce((sum, row) => sum + row.comment, 0)],
+	[
+		"Skills (vendored / local)",
+		({ skills: s }) => s && `${s.vendored + s.local} (${s.vendored} / ${s.local})`,
+	],
+	["Skill Markdown lines", t => t.skills?.lines],
+	["Rule instructions without a tag", t => t.untagged],
+]
+
+/** @param {CommentRow[] | null} comments */
+const commentTable = comments =>
+	comments
+		? [
+				"| Workspace | Comment lines | Total lines | Share |",
+				"|---|---:|---:|---:|",
+				...comments.map(r => `| ${r.workspace} | ${r.comment} | ${r.total} | ${r.share}% |`),
+			]
+		: [NOT_MEASURED]
+
 /**
  * @param {MonthReport[]} months
  * @param {Date} generatedAt
  * @param {SinceLastReport | null} [sinceLast]
+ * @param {(TreeMetrics & { sha: string }) | null} [now] dev at the time of the report
  */
-export function renderReport(months, generatedAt, sinceLast = null) {
+export function renderReport(months, generatedAt, sinceLast = null, now = null) {
 	const cell = (/** @type {unknown} */ value) =>
 		value === null || value === undefined ? NOT_MEASURED : String(value)
 	const pct = (/** @type {number} */ value) => `${value}%`
@@ -278,8 +354,28 @@ export function renderReport(months, generatedAt, sinceLast = null) {
 				? `${m.performance.improvements.length} / ${m.performance.regressions.length}`
 				: "not yet measured"
 		),
+		...TREE_ROWS.map(([name, pick]) => row(name, pick)),
 		"",
 	]
+
+	if (generatedAt < COMMENT_NOTE_UNTIL) {
+		lines.push(
+			"**Definition change:** comment and total lines now leave out generated files, in every month shown. Earlier reports counted them, so their numbers are higher.",
+			""
+		)
+	}
+
+	if (now) {
+		lines.push(`## \`dev\` now (${now.sha})`, "", "| Metric | Value |", "|---|---:|")
+		for (const [name, pick] of TREE_ROWS) lines.push(`| ${name} | ${cell(pick(now))} |`)
+		lines.push(
+			"",
+			"**Hand-written comment lines per workspace:**",
+			"",
+			...commentTable(now.comments),
+			""
+		)
+	}
 
 	const latest = months.at(-1)
 	if (latest) {
@@ -309,15 +405,11 @@ export function renderReport(months, generatedAt, sinceLast = null) {
 				)
 			}
 		}
-		lines.push("**Comment lines per workspace** (at the end of the month):", "")
-		if (latest.comments) {
-			lines.push("| Workspace | Comment lines | Total lines | Share |", "|---|---:|---:|---:|")
-			for (const r of latest.comments) {
-				lines.push(`| ${r.workspace} | ${r.comment} | ${r.total} | ${pct(r.share)} |`)
-			}
-		} else {
-			lines.push(NOT_MEASURED)
-		}
+		lines.push(
+			"**Hand-written comment lines per workspace** (at the end of the month):",
+			"",
+			...commentTable(latest.comments)
+		)
 		lines.push("", "**CI failures by check:**", "")
 		if (!latest.ci) lines.push(NOT_MEASURED)
 		else if (latest.ci.failuresByCheck.length === 0) lines.push("none")
@@ -364,7 +456,10 @@ export function renderReport(months, generatedAt, sinceLast = null) {
 		'- **Revert rate:** only `Revert "…"` commits: a PR titled `Revert "…"` (however it was merged), or a `Revert "…"` commit pushed straight to `dev`, divided by merged PRs. Follow-up fixes are not included.',
 		"- **Guardrails:** custom lint rules in `tooling/eslint` + restriction entries (each `message:` in an ESLint config) + structural test cases (each `it`/`it.each` in the files listed in the script). A count, not a judgement.",
 		"- **`eslint-disable` directives:** a raw count of comment directives in tracked source, at the end of the month.",
-		"- **Comment lines:** lines starting with `//`, `/*` or `*` in TypeScript, JavaScript and Dart files.",
+		"- **Comment lines:** lines starting with `//`, `/*` or `*` in the TypeScript, JavaScript and Dart files of each workspace, its root and tests included. Generated files are left out of both comment and total lines.",
+		"- **Verification debt:** findings marked `open` on the pages under `docs/specs/`. A finding is `open`, `fixed` or `accepted`. A finding without a valid state makes the metric not measured. n/a means there were no spec pages yet.",
+		"- **Skills:** folders with a `SKILL.md` in `.ruler/skills/`. Vendored ones also have a `SOURCE.md`; the rest are local. Markdown lines cover every `.md` file under `.ruler/skills/`.",
+		"- **Rule instructions without a tag:** list items in `.ruler/*.md`, nested ones included, that do not start with **Enforced** or **Not enforceable**.",
 		"- **CI failures by check:** failed jobs in the CI workflow's runs created in the month, every attempt included (a flaky job re-run to green still counts). Pre-push runs locally and is not measured.",
 		"- **CI minutes:** wall-clock duration of the CI workflow's runs created in the month (parallel jobs bill more). A proxy for verification cost.",
 		`- **Performance:** the last CI performance run on \`dev\` in the month against the last one before the month. Route sizes count from ${BUNDLE_NOISE * 100}%; timings count past the run's warning threshold and floor. Run results are kept 90 days, so older months show "not yet measured".`
@@ -444,6 +539,13 @@ function filesAt(rev, paths) {
 
 const SOURCE = ["*.ts", "*.tsx", "*.js", "*.mjs", "*.cjs", "*.dart"].map(ext => `:(glob)**/${ext}`)
 
+/** Generated files: nobody edits their comments. */
+const GENERATED = [
+	...["freezed", "g", "gr", "mocks"].map(kind => `**/*.${kind}.dart`),
+	"**/dist/**",
+	"**/.next/**",
+].map(glob => `:(exclude,glob)${glob}`)
+
 /**
  * `git grep` with exit code 1 (no match) treated as no lines, not an error.
  *
@@ -467,6 +569,9 @@ function grepCounts(rev, pattern, pathspecs) {
 	)
 }
 
+/** @param {number[]} counts */
+const sum = counts => counts.reduce((a, b) => a + b, 0)
+
 /** @param {string} rev */
 function escapesAt(rev) {
 	return countEscapes(
@@ -483,14 +588,64 @@ function commentsAt(rev) {
 	/** @type {Record<string, { comment: number, total: number }>} */
 	const byWorkspace = {}
 	for (const workspace of workspaces) {
-		const specs = SOURCE.map(spec => spec.replace("**/", `${workspace}/**/`))
-		const sum = (/** @type {number[]} */ counts) => counts.reduce((a, b) => a + b, 0)
+		const specs = [...SOURCE.map(spec => spec.replace("**/", `${workspace}/**/`)), ...GENERATED]
 		byWorkspace[workspace] = {
 			comment: sum(grepCounts(rev, "^[[:space:]]*(//|/\\*|\\*)", specs)),
 			total: sum(grepCounts(rev, "", specs)),
 		}
 	}
 	return commentDensity(byWorkspace)
+}
+
+/** @param {string} rev @param {string} folder @param {RegExp} pattern */
+function pathsAt(rev, folder, pattern) {
+	return run("git", ["ls-tree", "-r", "--name-only", rev, "--", folder])
+		.split("\n")
+		.filter(path => pattern.test(path))
+}
+
+/** @param {string} rev */
+function findingsAt(rev) {
+	const pages = pathsAt(rev, "docs/specs", /\.md$/)
+	return countFindings(
+		Object.fromEntries(pages.map(path => [path, run("git", ["show", `${rev}:${path}`])]))
+	)
+}
+
+/** @param {string} rev @returns {Skills} */
+function skillsAt(rev) {
+	const folders = (/** @type {string} */ file) =>
+		pathsAt(rev, ".ruler/skills", new RegExp(`^\\.ruler/skills/[^/]+/${file}\\.md$`)).map(dirname)
+	const sourced = new Set(folders("SOURCE"))
+	const skills = folders("SKILL")
+	const vendored = skills.filter(folder => sourced.has(folder)).length
+	return {
+		vendored,
+		local: skills.length - vendored,
+		lines: sum(grepCounts(rev, "", [":(glob).ruler/skills/**/*.md"])),
+	}
+}
+
+/** @param {string} rev */
+function untaggedAt(rev) {
+	const rules = pathsAt(rev, ".ruler", /^\.ruler\/[^/]+\.md$/)
+	return countUntaggedInstructions(rules.map(path => run("git", ["show", `${rev}:${path}`])))
+}
+
+/**
+ * The metrics that need only the files of one revision.
+ *
+ * @param {string} rev
+ * @param {string} label names the revision when a metric cannot be read
+ * @returns {TreeMetrics}
+ */
+export function treeMetricsAt(rev, label) {
+	return {
+		comments: attempt(`${label} comments`, () => commentsAt(rev)),
+		findings: attempt(`${label} findings`, () => findingsAt(rev)),
+		skills: attempt(`${label} skills`, () => skillsAt(rev)),
+		untagged: attempt(`${label} rule instructions`, () => untaggedAt(rev)),
+	}
 }
 
 /** @param {string} repo @param {Month} month */
@@ -771,7 +926,7 @@ function main() {
 					)
 				: null,
 			escapes: rev ? attempt(`${month.label} eslint-disable`, () => escapesAt(rev)) : null,
-			comments: rev ? attempt(`${month.label} comments`, () => commentsAt(rev)) : null,
+			...(rev ? treeMetricsAt(rev, month.label) : { comments: null }),
 			ci: attempt(`${month.label} CI`, () => ciIn(repo, month, prs ? prs.merged : null)),
 		})
 	}
@@ -785,7 +940,9 @@ function main() {
 		)
 		return { at, ...diff }
 	})
-	process.stdout.write(renderReport(reports, new Date(), sinceLast))
+	const sha = attempt("dev revision", () => run("git", ["rev-parse", "--short=7", ref]).trim())
+	const now = sha ? { sha, ...treeMetricsAt(sha, "dev now") } : null
+	process.stdout.write(renderReport(reports, new Date(), sinceLast, now))
 }
 
 const invokedPath = process.argv[1]

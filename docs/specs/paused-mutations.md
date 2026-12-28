@@ -58,7 +58,7 @@ Not drawn because no code does it:
 
 ## Findings
 
-**1. A queued write can be sent as another user.** The identity check runs only
+**Finding 1 (open).** **A queued write can be sent as another user.** The identity check runs only
 after a restore from disk (T8). A page that stays loaded resumes through T5.
 
 1. A adds a todo, the request fails, and A switches tab before the retry.
@@ -77,11 +77,11 @@ write, so after an expired session it can still name the previous user. The
 rejected write should be dropped without retries and without a banner shown to
 the other user.
 
-**2. Untested transitions:** T3, T4, T5, T11, T13, T14, and the provider wiring
+**Untested transitions** (a gap in the tests, not a finding): T3, T4, T5, T11, T13, T14, and the provider wiring
 for T7 to T9.
 
-**3. Unstamped writes are replayed as the current user** by design, to keep
-writes queued before stamping existed.
+**Finding 3 (accepted).** **Unstamped writes are replayed as the current user**
+by design, to keep writes queued before stamping existed. Recorded 2026-12-23.
 
 ## Decisions
 

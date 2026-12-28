@@ -1,10 +1,17 @@
 import assert from "node:assert/strict"
-import { describe, it } from "node:test"
+import { execFileSync } from "node:child_process"
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { after, before, describe, it } from "node:test"
+import { fileURLToPath } from "node:url"
 
 import {
 	commentDensity,
 	countEscapes,
+	countFindings,
 	countGuardrails,
+	countUntaggedInstructions,
 	diffPerformance,
 	LAST_REPORT_QUERY,
 	monthWindows,
@@ -15,6 +22,7 @@ import {
 	runsToCompare,
 	summarizeCi,
 	summarizePrs,
+	treeMetricsAt,
 } from "./metrics-report.mjs"
 
 describe("monthWindows", () => {
@@ -445,5 +453,222 @@ describe("renderReport", () => {
 	it("shows a metric that could not be gathered as not measured instead of failing", () => {
 		const text = renderReport([{ ...month, ci: null, comments: null }], new Date())
 		assert.ok(text.includes("not measured"))
+	})
+})
+
+describe("countFindings", () => {
+	it("counts findings by state across spec pages", () => {
+		const pages = {
+			"docs/specs/a.md":
+				"**Finding 1 (open).** One.\n\ntext, see finding 1\n\n**Finding 2 (fixed).** Two.\n",
+			"docs/specs/b/README.md": "**Finding 1 (open).** Three.\n**Finding 2 (accepted).** Four.\n",
+		}
+		assert.deepEqual(countFindings(pages), { pages: 2, open: 2, fixed: 1, accepted: 1 })
+	})
+
+	it("refuses to guess when a finding has no valid state", () => {
+		for (const heading of [
+			"**1. No marker.**",
+			"**Finding 1.** No state.",
+			"**Finding 1 (closed).** Unknown state.",
+			"**finding 1 (open).** Wrong case.",
+		]) {
+			assert.throws(
+				() => countFindings({ "docs/specs/a.md": `**Finding 9 (open).** Fine.\n${heading}\n` }),
+				/docs\/specs\/a\.md:2/,
+				heading
+			)
+		}
+	})
+
+	it("can read every finding on this repository's spec pages", () => {
+		const root = fileURLToPath(new URL("..", import.meta.url))
+		const paths = globSync("docs/specs/**/*.md", { cwd: root })
+		const pages = Object.fromEntries(
+			paths.map(path => [path, readFileSync(join(root, path), "utf8")])
+		)
+		assert.ok(paths.length > 0)
+		assert.doesNotThrow(() => countFindings(pages))
+	})
+})
+
+describe("countUntaggedInstructions", () => {
+	it("counts list items that do not start with an instruction tag", () => {
+		const text = [
+			"- **Enforced** — Checked.",
+			"- **Not enforceable** — Judged.",
+			"**Not enforceable** — A paragraph.",
+			"- **`skill`**",
+			"  - Nested, no tag.",
+			"  - **Not enforceable** — Nested, tagged.",
+			"* Mentions **Enforced** later.",
+			"1. Numbered, no tag.",
+			"| - | a table |",
+			"---",
+		].join("\n")
+		assert.equal(countUntaggedInstructions([text, "- Another file."]), 5)
+	})
+})
+
+describe("treeMetricsAt", () => {
+	const original = process.cwd()
+	const repo = mkdtempSync(join(tmpdir(), "metrics-"))
+	const git = (/** @type {string[]} */ ...args) =>
+		execFileSync(
+			"git",
+			[
+				"-c",
+				"user.name=t",
+				"-c",
+				"user.email=t@example.com",
+				"-c",
+				"commit.gpgsign=false",
+				...args,
+			],
+			{ cwd: repo, stdio: "pipe" }
+		)
+	const commit = (/** @type {Record<string, string>} */ files) => {
+		for (const [path, content] of Object.entries(files)) {
+			mkdirSync(dirname(join(repo, path)), { recursive: true })
+			writeFileSync(join(repo, path), content)
+		}
+		git("add", "-A", "-f")
+		git("commit", "-q", "--no-verify", "-m", "x")
+	}
+
+	before(() => {
+		git("init", "-q")
+		commit({ "apps/mobile/package.json": "{}", "apps/mobile/lib/a.dart": "// one\nx\n" })
+		commit({
+			"apps/mobile/lib/a.freezed.dart": "// generated\n// generated\n",
+			"apps/mobile/lib/a.g.dart": "// generated\n",
+			"apps/mobile/lib/a.gr.dart": "// generated\n",
+			"apps/mobile/lib/a.mocks.dart": "// generated\n",
+			"apps/mobile/dist/a.js": "// generated\n",
+			"apps/mobile/.next/a.js": "// generated\n",
+			"apps/mobile/root.ts": "// two\ny\n",
+			"docs/specs/a.md": "**Finding 1 (open).** One.\n",
+			"docs/specs/a.cfg": "**1. not a page**\n",
+			".ruler/AGENTS.md": "- **Enforced** — Yes.\n- No tag.\n",
+			".ruler/skills/README.md": "one\n",
+			".ruler/skills/own/SKILL.md": "- one\n- two\n",
+			".ruler/skills/own-too/SKILL.md": "one\n",
+			".ruler/skills/copied/SKILL.md": "one\n",
+			".ruler/skills/copied/SOURCE.md": "one\n",
+			".ruler/skills/copied/references/deep/x.md": "one\ntwo\n",
+			".ruler/skills/copied/script.py": "one\n",
+		})
+		process.chdir(repo)
+	})
+	after(() => {
+		process.chdir(original)
+		rmSync(repo, { recursive: true, force: true })
+	})
+
+	it("leaves generated files out of both comment and total lines", () => {
+		assert.deepEqual(treeMetricsAt("HEAD", "test").comments, [
+			{ workspace: "apps/mobile", comment: 2, total: 4, share: 50 },
+		])
+	})
+
+	it("counts findings, skills and untagged rule instructions", () => {
+		const { findings, skills, untagged } = treeMetricsAt("HEAD", "test")
+		assert.deepEqual(findings, { pages: 1, open: 1, fixed: 0, accepted: 0 })
+		assert.deepEqual(skills, { vendored: 1, local: 2, lines: 8 })
+		assert.equal(untagged, 1)
+	})
+
+	it("reads the given revision, not the working tree", () => {
+		const { comments, findings, skills, untagged } = treeMetricsAt("HEAD~1", "test")
+		assert.equal(comments?.[0]?.comment, 1)
+		assert.deepEqual(findings, { pages: 0, open: 0, fixed: 0, accepted: 0 })
+		assert.deepEqual(skills, { vendored: 0, local: 0, lines: 0 })
+		assert.equal(untagged, 0)
+	})
+
+	it("keeps the other metrics when one cannot be read", () => {
+		commit({
+			"docs/specs/a.md": "**1. No marker.**\n",
+			".ruler/AGENTS.md": "- No tag.\n- No tag.\n",
+		})
+		const metrics = treeMetricsAt("HEAD", "test")
+		assert.equal(metrics.findings, null)
+		assert.equal(metrics.untagged, 2)
+
+		const before = treeMetricsAt("HEAD~1", "test")
+		assert.equal(before.findings?.open, 1)
+		assert.equal(before.untagged, 1)
+	})
+})
+
+describe("renderReport tree metrics", () => {
+	const tree = {
+		comments: [
+			{ workspace: "apps/web", comment: 25, total: 100, share: 25 },
+			{ workspace: "packages/db", comment: 5, total: 50, share: 10 },
+		],
+		findings: { pages: 2, open: 4, fixed: 2, accepted: 1 },
+		skills: { vendored: 31, local: 37, lines: 31603 },
+		untagged: 55,
+	}
+	const month = {
+		label: "2026-12",
+		prs: null,
+		reverts: null,
+		guardrails: null,
+		escapes: null,
+		ci: null,
+		...tree,
+	}
+	const january = new Date("2027-01-01T03:00:00Z")
+	const rows = [
+		"| Verification debt (open findings) | 4 |",
+		"| Findings: open / fixed / accepted | 4 / 2 / 1 |",
+		"| Hand-written comment lines | 30 |",
+		"| Skills (vendored / local) | 68 (31 / 37) |",
+		"| Skill Markdown lines | 31603 |",
+		"| Rule instructions without a tag | 55 |",
+	]
+
+	it("shows each metric per month", () => {
+		const lines = renderReport([month], january).split("\n")
+		for (const row of rows) assert.ok(lines.includes(row), `missing: ${row}`)
+	})
+
+	it("shows the same metrics for dev now, with comments per workspace", () => {
+		const text = renderReport([], january, null, { sha: "92e8129", ...tree })
+		const section = text.split("## `dev` now (92e8129)")[1]?.split("\n## ")[0] ?? ""
+		for (const row of rows) assert.ok(section.includes(row), `missing: ${row}`)
+		assert.ok(section.includes("| packages/db | 5 | 50 | 10% |"))
+	})
+
+	it("says not measured for what could not be read, and n/a before any spec page", () => {
+		const unread = { ...month, comments: null, findings: null, skills: null, untagged: null }
+		const text = renderReport([unread], january)
+		for (const row of rows) {
+			assert.ok(text.includes(`| ${row.split(" | ")[0]?.slice(2)} | not measured |`), row)
+		}
+		const none = { ...month, findings: { pages: 0, open: 0, fixed: 0, accepted: 0 } }
+		assert.ok(renderReport([none], january).includes("| Verification debt (open findings) | n/a |"))
+	})
+
+	it("notes the new comment definition through its first monthly report only", () => {
+		assert.match(renderReport([month], january), /Definition change.*generated files/)
+		assert.doesNotMatch(
+			renderReport([month], new Date("2027-02-01T03:00:00Z")),
+			/Definition change/
+		)
+	})
+
+	it("defines each metric in the legend", () => {
+		const legend = renderReport([month], january).split("## Definitions")[1] ?? ""
+		for (const term of [
+			"**Comment lines:**",
+			"**Verification debt:**",
+			"**Skills:**",
+			"**Rule instructions without a tag:**",
+		]) {
+			assert.ok(legend.includes(term), `missing: ${term}`)
+		}
 	})
 })
