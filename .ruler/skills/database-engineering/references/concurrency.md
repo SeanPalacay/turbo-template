@@ -32,7 +32,7 @@ The contract must require a positive quantity, or `-5` passes the check and adds
 
 For "insert unless it exists", use `onConflictDoNothing` or `onConflictDoUpdate` on a unique key.
 
-**A row lock**, when the decision needs several reads. `RbacService.removeRole` does this for the last Admin:
+**A row lock**, when the decision needs several reads:
 
 ```ts
 await db.transaction(async tx => {
@@ -45,7 +45,7 @@ await db.transaction(async tx => {
 })
 ```
 
-- It locks rows that exist. It can't stop another request from inserting a new one; that needs a constraint, a lock on a parent row, or `serializable`.
+- It locks rows that exist. It can't stop another request from inserting a new one; that needs a constraint, a lock on a parent row, or `serializable`. `RbacService` locks the Admin row in `roles`, not the memberships, for this reason. Read what you decide on in a later statement: the locking one can't see rows committed while it waited.
 - Lock several rows in one fixed order, such as by id. Two orders make a deadlock.
 - Queue workers: `.for("update", { skipLocked: true })`. The lock ends at commit, so also record who claimed the row and until when; see `backend-reliability`.
 

@@ -33,7 +33,7 @@ export interface AuditEvent {
 	action: string
 	/** Defaults to "success"; pass "denied" to record a refused attempt. */
 	outcome?: AuditOutcome
-	/** Who acted. Null only for system-initiated events. */
+	/** Who acted. Null for system-initiated events, and when the actor deleted their account. */
 	actorId: string | null
 	targetType?: string | null
 	targetId?: string | null

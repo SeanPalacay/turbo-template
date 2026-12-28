@@ -109,6 +109,8 @@ AND semantics. Denials are audited via the pino logger.
   throw `PrivilegeGuardError` inside the tx (rolls back the mutation) and are
   re-recorded as an audited denial outside it, then re-thrown as `ORPCError`.
 - Privilege-tier checks (`holdsAdmin`) read the DB inside the tx, never the cache.
+- Anything that changes who holds Admin calls `lockAdminRole(tx)` as its first
+  statement: grants, removals and account deletion. See `docs/specs/admin-grants`.
 - Cache degradation is fail-CLOSED (see redis-caching skill).
 
 ## Throttler (`app.module.ts` + `ThrottlerProxyGuard`)

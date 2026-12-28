@@ -29,6 +29,7 @@ expect() {
 }
 
 expect role-lock holds
+expect role-lock-delete-after AtLeastOneAdmin
 expect broken-count-outside AtLeastOneAdmin
 expect row-lock-two-callers holds
 expect row-lock-grant-check holds

@@ -237,7 +237,7 @@ export const auditLog = createTable(
 		action: t.text("action").notNull(),
 		/** Whether the attempt succeeded or was refused. A denial is evidence. */
 		outcome: t.text("outcome").notNull().default("success").$type<"success" | "denied">(),
-		/** Who acted. Null only for system-initiated events. */
+		/** Who acted. Null for system-initiated events and for deleted accounts. */
 		actorId: t.text("actor_id").references(() => users.id, { onDelete: "set null" }),
 		/** Kind of thing acted on, e.g. "user", "role". */
 		targetType: t.text("target_type"),

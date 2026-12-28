@@ -8,6 +8,7 @@ import { createDBClient } from "@repo/db/client"
 import { deleteOrphanedUserRows } from "@repo/db/orphaned-user-rows"
 import { accounts, sessions, users, verifications } from "@repo/db/schema"
 
+import { deleteAccount } from "./account-deletion.js"
 import { isApiDocsEnabled } from "./api-docs.js"
 import { authLogger } from "./auth-logger.js"
 import { buildAuthPlugins } from "./auth-plugins.js"
@@ -21,7 +22,7 @@ import { buildVerificationEmail } from "./mailer/templates/verification-email.js
 import { createTransport } from "./mailer/transport-factory.js"
 import { parseOriginList } from "./origin-list.js"
 import { rateLimitStorage } from "./rate-limit-storage.js"
-import { withSafeDatabaseErrors } from "./safe-database-errors.js"
+import { safeDatabaseError, withSafeDatabaseErrors } from "./safe-database-errors.js"
 import { authSecretSchema } from "./secret-schema.js"
 
 /**
@@ -379,15 +380,25 @@ export function createAuth() {
 		 * freshness for Google-only ones (see `freshAge` above).
 		 *
 		 * There is intentionally no audit-log write here. `audit_log` has
-		 * exactly one enforcement point — the backend's audit service — and this
-		 * package cannot reach it without duplicating the insert that its
-		 * append-only rule depends on. Deletion is therefore recorded by the
-		 * absence of the row and by the backend's request log, not by an entry
-		 * this package writes behind the service's back.
+		 * exactly one enforcement point, the backend's audit service, which
+		 * records an Admin's deletion and the last Admin's refusal.
 		 */
 		user: {
 			deleteUser: {
 				enabled: true,
+				/**
+				 * Deletes the user, or refuses the last Admin. Better Auth deletes
+				 * the user itself after this returns and then finds no row, which
+				 * it accepts.
+				 */
+				beforeDelete: async (user: { id: string }) => {
+					const result = await deleteAccount(user.id).catch((error: unknown) => {
+						throw safeDatabaseError(error)
+					})
+					if (!result.deleted) {
+						throw new APIError("CONFLICT", { code: "LAST_ADMIN", message: result.message })
+					}
+				},
 				/**
 				 * Clears the rows no foreign key reaches.
 				 *

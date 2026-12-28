@@ -134,7 +134,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
     account: {
       accountLinking: { enabled: true, trustedProviders: ["google"], allowDifferentEmails: false },
     },
-    user: { deleteUser: { enabled: true /* the app stores require it; then clears orphaned rows */ } },
+    user: { deleteUser: { enabled: true /* the app stores require it; refuses the last Admin, then clears orphaned rows */ } },
     advanced: {
       ipAddress: { ipAddressHeaders: [AUTH_CLIENT_ADDRESS_HEADER] }, // written by the backend
       trustedProxyHeaders: false, // a client could otherwise choose the host

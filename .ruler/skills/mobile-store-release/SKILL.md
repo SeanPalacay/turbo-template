@@ -157,6 +157,7 @@ account creation to offer deletion from inside the app. The flow:
 | ----- | ------------ |
 | `@repo/auth` `config.ts` | `user.deleteUser.enabled: true` — the route 404s without it |
 | `POST /api/v1/auth/delete-user` | Better Auth's own endpoint; no oRPC contract or controller needed |
+| `RbacService.deleteAccount` | Runs in `beforeDelete`: deletes the user, or answers 409 `LAST_ADMIN` for the last Admin |
 | `@repo/db` `deleteOrphanedUserRows` | Runs in `afterDelete`, clears the two tables no FK reaches |
 | `AuthRepository.deleteAccount` | Sends the password, classifies refusals, purges the device **on success only** |
 | `AuthState.deleteAccount` | Clears the Sentry and PostHog identity, drops to signed out |
@@ -179,9 +180,9 @@ Four decisions worth not reversing by accident:
   sign-out, and for the same privacy reason in reverse: a mistyped password
   must not detach a still-signed-in user from their own crash reports.
 
-Deletion writes no `audit_log` entry. `audit_log` has one enforcement point —
-the backend's audit service — and `@repo/auth` cannot reach it without
-duplicating the insert its append-only rule depends on.
+An ordinary deletion writes no `audit_log` entry. An Admin's deletion and the
+last Admin's refusal do. Only the backend's audit service writes that table, so
+the backend registers the deletion with `@repo/auth` (`setAccountDeletion`).
 
 **Remaining gap:** the web app has no deletion UI. Apple's requirement is
 satisfied by the mobile flow, and the privacy policy currently routes web

@@ -1,8 +1,10 @@
 ---------------------------- MODULE AdminGrants ----------------------------
 (***************************************************************************)
-(* Granting and removing the Admin role under concurrent requests.         *)
+(* Granting and removing the Admin role, and deleting one's own account,   *)
+(* under concurrent requests.                                              *)
 (*                                                                         *)
-(* Mirrors apps/backend/src/common/rbac/rbac.service.ts on PostgreSQL at   *)
+(* The role_lock design mirrors                                            *)
+(* apps/backend/src/common/rbac/rbac.service.ts on PostgreSQL at           *)
 (* READ COMMITTED. Every caller is assumed to hold users:manage.           *)
 (* A membership is a row <<user, version>>. A re-grant after a removal is  *)
 (* a new row, so a statement that started earlier does not see it.         *)
@@ -12,12 +14,15 @@ EXTENDS Naturals, FiniteSets
 CONSTANTS
     Users,    \* accounts
     Callers,  \* concurrent requests, positive integers
-    Design    \* "count_outside_tx", "row_lock" or "role_lock"
+    Design,   \* "count_outside_tx", "row_lock" or "role_lock"
+    Ops,      \* subset of {"grant", "remove", "delete"}
+    Deletion  \* "in_lock" or "after_lock": when a delete removes the account
 
 NoCaller == 0
 
 VARIABLES
     rows,        \* committed Admin memberships
+    accounts,    \* accounts that still exist
     pc,          \* step of each request
     op, actor, target,
     seen,        \* rows a request has read (for a grant: what its check saw)
@@ -26,17 +31,19 @@ VARIABLES
     badGrant,    \* a grant committed although its check saw a non-Admin actor
     staleGrant   \* a grant committed after its actor stopped being Admin
 
-vars == <<rows, pc, op, actor, target, seen, rowLocks, roleLock,
+vars == <<rows, accounts, pc, op, actor, target, seen, rowLocks, roleLock,
           badGrant, staleGrant>>
 
 Holders(set) == {r[1] : r \in set}
 
 Init ==
     /\ \E initial \in (SUBSET Users) \ {{}} : rows = {<<u, 0>> : u \in initial}
+    /\ accounts = Users
     /\ pc = [c \in Callers |-> "start"]
-    /\ op \in [Callers -> {"grant", "remove"}]
+    /\ op \in [Callers -> Ops]
     /\ actor \in [Callers -> Users]
     /\ target \in [Callers -> Users]
+    /\ \A c \in Callers : op[c] = "delete" => target[c] = actor[c]
     /\ seen = [c \in Callers |-> {}]
     /\ rowLocks = [c \in Callers |-> {}]
     /\ roleLock = NoCaller
@@ -60,7 +67,7 @@ LockRole(c) ==
     /\ roleLock = NoCaller
     /\ roleLock' = c
     /\ Goto(c, "read")
-    /\ UNCHANGED <<rows, op, actor, target, seen, rowLocks, badGrant, staleGrant>>
+    /\ UNCHANGED <<rows, accounts, op, actor, target, seen, rowLocks, badGrant, staleGrant>>
 
 (* holdsAdmin(actor): a plain SELECT. *)
 CheckActor(c) ==
@@ -71,19 +78,20 @@ CheckActor(c) ==
        THEN /\ Goto(c, "write")
             /\ UNCHANGED <<rowLocks, roleLock>>
        ELSE Finish(c)
-    /\ UNCHANGED <<rows, op, actor, target, badGrant, staleGrant>>
+    /\ UNCHANGED <<rows, accounts, op, actor, target, badGrant, staleGrant>>
 
-(* INSERT ... ON CONFLICT DO NOTHING, then COMMIT. *)
+(* INSERT ... ON CONFLICT DO NOTHING, then COMMIT. A grant to an account *)
+(* that is gone fails and changes nothing.                               *)
 CommitGrant(c) ==
     /\ op[c] = "grant"
     /\ pc[c] = "write"
-    /\ rows' = IF target[c] \in Holders(rows)
+    /\ rows' = IF target[c] \in Holders(rows) \/ target[c] \notin accounts
                THEN rows
                ELSE rows \cup {<<target[c], c>>}
     /\ badGrant' = (badGrant \/ actor[c] \notin Holders(seen[c]))
     /\ staleGrant' = (staleGrant \/ actor[c] \notin Holders(rows))
     /\ Finish(c)
-    /\ UNCHANGED <<op, actor, target, seen>>
+    /\ UNCHANGED <<accounts, op, actor, target, seen>>
 
 (* count_outside_tx: the count is read without any lock. *)
 CountUnlocked(c) ==
@@ -92,16 +100,16 @@ CountUnlocked(c) ==
     /\ pc[c] = "start"
     /\ seen' = [seen EXCEPT ![c] = rows]
     /\ Goto(c, "write")
-    /\ UNCHANGED <<rows, op, actor, target, rowLocks, roleLock, badGrant, staleGrant>>
+    /\ UNCHANGED <<rows, accounts, op, actor, target, rowLocks, roleLock, badGrant, staleGrant>>
 
 (* role_lock: a new statement after the lock, so it sees every commit. *)
 CountAfterRoleLock(c) ==
     /\ Design = "role_lock"
-    /\ op[c] = "remove"
+    /\ op[c] \in {"remove", "delete"}
     /\ pc[c] = "read"
     /\ seen' = [seen EXCEPT ![c] = rows]
     /\ Goto(c, "write")
-    /\ UNCHANGED <<rows, op, actor, target, rowLocks, roleLock, badGrant, staleGrant>>
+    /\ UNCHANGED <<rows, accounts, op, actor, target, rowLocks, roleLock, badGrant, staleGrant>>
 
 (* row_lock: SELECT ... FOR UPDATE takes its snapshot when it starts ... *)
 StartLockingSelect(c) ==
@@ -110,7 +118,7 @@ StartLockingSelect(c) ==
     /\ pc[c] = "start"
     /\ seen' = [seen EXCEPT ![c] = rows]
     /\ Goto(c, "lock")
-    /\ UNCHANGED <<rows, op, actor, target, rowLocks, roleLock, badGrant, staleGrant>>
+    /\ UNCHANGED <<rows, accounts, op, actor, target, rowLocks, roleLock, badGrant, staleGrant>>
 
 (* ... and locks later: rows deleted meanwhile drop out, new rows never    *)
 (* appear. A wait that would deadlock is an abort, which changes nothing.  *)
@@ -120,18 +128,36 @@ AcquireRowLocks(c) ==
     /\ rowLocks' = [rowLocks EXCEPT ![c] = seen[c] \cap rows]
     /\ seen' = [seen EXCEPT ![c] = seen[c] \cap rows]
     /\ Goto(c, "write")
-    /\ UNCHANGED <<rows, op, actor, target, roleLock, badGrant, staleGrant>>
+    /\ UNCHANGED <<rows, accounts, op, actor, target, roleLock, badGrant, staleGrant>>
 
 (* The last-Admin guard, then DELETE (a new statement), then COMMIT. *)
+(* A delete with "after_lock" only commits its guard here.            *)
 CommitRemove(c) ==
-    /\ op[c] = "remove"
+    /\ op[c] \in {"remove", "delete"}
     /\ pc[c] = "write"
     /\ LET refused == target[c] \in Holders(seen[c]) /\ Cardinality(seen[c]) <= 1
            doomed == {r \in rows : r[1] = target[c]}
-       IN IF refused
-          THEN rows' = rows
-          ELSE /\ doomed \cap LockedByOthers(c) = {}
-               /\ rows' = rows \ doomed
+           later == op[c] = "delete" /\ Deletion = "after_lock"
+       IN /\ IF refused \/ later
+             THEN UNCHANGED <<rows, accounts>>
+             ELSE /\ doomed \cap LockedByOthers(c) = {}
+                  /\ rows' = rows \ doomed
+                  /\ accounts' = IF op[c] = "delete"
+                                 THEN accounts \ {target[c]}
+                                 ELSE accounts
+          /\ IF later /\ ~refused
+             THEN /\ Goto(c, "delete")
+                  /\ rowLocks' = [rowLocks EXCEPT ![c] = {}]
+                  /\ roleLock' = IF roleLock = c THEN NoCaller ELSE roleLock
+             ELSE Finish(c)
+    /\ UNCHANGED <<op, actor, target, seen, badGrant, staleGrant>>
+
+(* after_lock: the account goes in a later transaction, and its         *)
+(* memberships cascade.                                                 *)
+DeleteAfterLock(c) ==
+    /\ pc[c] = "delete"
+    /\ rows' = {r \in rows : r[1] # target[c]}
+    /\ accounts' = accounts \ {target[c]}
     /\ Finish(c)
     /\ UNCHANGED <<op, actor, target, seen, badGrant, staleGrant>>
 
@@ -145,12 +171,14 @@ Next ==
         \/ StartLockingSelect(c)
         \/ AcquireRowLocks(c)
         \/ CommitRemove(c)
+        \/ DeleteAfterLock(c)
 
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
     /\ rows \subseteq (Users \X (Callers \cup {0}))
     /\ roleLock \in Callers \cup {NoCaller}
+    /\ accounts \subseteq Users
 
 AtLeastOneAdmin == Holders(rows) # {}
 
