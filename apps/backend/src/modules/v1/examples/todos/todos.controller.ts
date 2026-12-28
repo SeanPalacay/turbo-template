@@ -3,12 +3,21 @@ import { Implement } from "@orpc/nest"
 import { implement } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 
+import { hashIdentity } from "@repo/contracts"
+
 import { v1 } from "@/config/api-versions.config"
 import { Authenticated } from "@/shared/decorators/authenticated.decorator"
 import { StrictThrottle } from "@/shared/decorators/strict-throttle.decorator"
 import { IdempotencyInterceptor } from "@/shared/interceptors/idempotency.interceptor"
 
 import { TodosService } from "./todos.service"
+
+/**
+ * Whether someone else made this write. A browser can hold one until after the
+ * next person has signed in, and then sends it with their cookie.
+ */
+const isFromAnotherUser = (stamp: string | undefined, userId: string) =>
+	stamp !== undefined && stamp !== hashIdentity(userId)
 
 /**
  * Personal todos. Any signed-in user may call every route, and the service
@@ -49,7 +58,8 @@ export class TodosController {
 		@Session()
 		session: UserSession
 	) {
-		return implement(v1.example.todo.create).handler(async ({ input }) => {
+		return implement(v1.example.todo.create).handler(async ({ input, errors }) => {
+			if (isFromAnotherUser(input.identity, session.user.id)) throw errors.IDENTITY_MISMATCH()
 			return this.todosService.create({ payload: input, authorId: session.user.id })
 		})
 	}
@@ -62,7 +72,8 @@ export class TodosController {
 		@Session()
 		session: UserSession
 	) {
-		return implement(v1.example.todo.update).handler(async ({ input }) => {
+		return implement(v1.example.todo.update).handler(async ({ input, errors }) => {
+			if (isFromAnotherUser(input.identity, session.user.id)) throw errors.IDENTITY_MISMATCH()
 			return this.todosService.update({ payload: input, authorId: session.user.id })
 		})
 	}
@@ -75,7 +86,8 @@ export class TodosController {
 		@Session()
 		session: UserSession
 	) {
-		return implement(v1.example.todo.delete).handler(async ({ input }) => {
+		return implement(v1.example.todo.delete).handler(async ({ input, errors }) => {
+			if (isFromAnotherUser(input.identity, session.user.id)) throw errors.IDENTITY_MISMATCH()
 			return this.todosService.delete({ id: input.id, authorId: session.user.id })
 		})
 	}

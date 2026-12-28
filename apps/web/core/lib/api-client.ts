@@ -57,19 +57,21 @@ function routeOf(node: unknown): Route | undefined {
 
 async function errorFor(response: Response): Promise<ApiError> {
 	let message = `Request failed (${response.status})`
+	let code: string | undefined
 	try {
 		const body: unknown = await response.json()
 		if (isRecord(body)) {
 			const nested = isRecord(body.error) ? body.error.message : undefined
 			const found = typeof body.message === "string" ? body.message : nested
 			if (typeof found === "string") message = found
+			if (typeof body.code === "string") code = body.code
 		}
 	} catch {
 		// A non-JSON error body keeps the status message.
 	}
 	const header = response.headers.get("retry-after") ?? response.headers.get("x-retry-after")
 	const parsed = header ? Number.parseInt(header, 10) : Number.NaN
-	return new ApiError(response.status, message, Number.isNaN(parsed) ? undefined : parsed)
+	return new ApiError(response.status, message, Number.isNaN(parsed) ? undefined : parsed, code)
 }
 
 async function call(

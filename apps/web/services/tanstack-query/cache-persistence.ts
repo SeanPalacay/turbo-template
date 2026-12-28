@@ -21,6 +21,8 @@
 import { dehydrate } from "@tanstack/react-query"
 import { del, get, keys, set } from "idb-keyval"
 
+import { hashIdentity } from "@repo/contracts"
+
 import { isPersistedCacheRestoring } from "./persisted-cache-restore"
 import {
 	getQueryClient,
@@ -58,20 +60,6 @@ export const ANONYMOUS_CACHE_IDENTITY = "anon"
 
 /** localStorage slot holding the *hashed* id of the last known signed-in user. */
 const IDENTITY_STORAGE_KEY = "turbo-template-cache-identity"
-
-/**
- * FNV-1a. Not a security boundary — it only namespaces cache buckets. Hashing
- * keeps the raw user id out of localStorage, where it would be one more
- * durable identifier sitting on a shared profile.
- */
-function hashIdentity(userId: string): string {
-	let hash = 0x811c9dc5
-	for (let i = 0; i < userId.length; i++) {
-		hash ^= userId.charCodeAt(i)
-		hash = Math.imul(hash, 0x01000193) >>> 0
-	}
-	return hash.toString(36)
-}
 
 /** The IndexedDB key for a given identity. */
 export function persistedCacheKeyFor(identity: string): string {

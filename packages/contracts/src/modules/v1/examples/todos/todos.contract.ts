@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
+import { identityMismatchError, identityStampShape } from "../../../../common/identity-stamp.js"
 import {
 	CreateTodoSchema,
 	TodoIdSchema,
@@ -50,7 +51,8 @@ export const todoContract = {
 			description: "Create a new todo item",
 			tags: ["Todos"],
 		})
-		.input(CreateTodoSchema)
+		.errors(identityMismatchError)
+		.input(CreateTodoSchema.extend(identityStampShape))
 		.output(TodoSchema),
 
 	/**
@@ -65,7 +67,8 @@ export const todoContract = {
 			description: "Update one of your own todo items",
 			tags: ["Todos"],
 		})
-		.input(UpdateTodoRequestSchema)
+		.errors(identityMismatchError)
+		.input(UpdateTodoRequestSchema.extend(identityStampShape))
 		.output(TodoSchema),
 
 	/**
@@ -80,6 +83,7 @@ export const todoContract = {
 			description: "Delete one of your own todo items by its ID",
 			tags: ["Todos"],
 		})
-		.input(TodoIdSchema)
+		.errors(identityMismatchError)
+		.input(TodoIdSchema.extend(identityStampShape))
 		.output(z.object({ success: z.boolean(), id: z.number() })),
 }

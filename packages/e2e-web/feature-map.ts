@@ -260,6 +260,19 @@ export const featureMap: readonly FeatureMapEntry[] = [
 		critical: false,
 	},
 	{
+		id: "queued-todo-owner",
+		name: "Keep a queued todo from being saved as the next user's",
+		routes: ["/todos", "/", "/login"],
+		access: "authenticated",
+		steps: [
+			"Add a todo while the API is unreachable, then switch to a second tab before it is retried.",
+			"In the second tab, sign out and sign in as someone else.",
+			"Return to the first tab and check that the todo disappears, no error is shown and neither account has it.",
+		],
+		spec: "tests/queued-write-identity.authenticated.spec.ts",
+		critical: false,
+	},
+	{
 		id: "submit-ticket",
 		name: "Send a support ticket",
 		routes: ["/submit-ticket"],

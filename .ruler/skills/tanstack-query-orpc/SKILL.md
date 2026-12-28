@@ -58,7 +58,7 @@ const serverApi = await createServerApiClient()   // forwards cookie + x-forward
 const permissions = await serverApi.me.permissions()
 ```
 
-- `ApiError` retains the HTTP `status` and optional `retryAfter` — classify errors by status, never by message text (the client overwrites the message with the backend JSON body).
+- `ApiError` retains the HTTP `status`, the contract's error `code` and an optional `retryAfter` — classify errors by status, never by message text (the client overwrites the message with the backend JSON body).
 - 429 handling (live countdown toast, disabling the control) is driven by consuming components via `useRateLimitToast`, reading each mutation's own error.
 
 ## Query-Key Factories
@@ -89,10 +89,12 @@ Mutations are split in two so they survive an offline reload:
 
 ```typescript
 queryClient.setMutationDefaults(["todos", "create"], {
-  mutationFn: ({ title, completed, idempotencyKey }: CreateTodoVars) =>
-    api.example.todo.create(
-      { title, completed },
-      { context: { headers: { "Idempotency-Key": idempotencyKey } } }
+  mutationFn: ({ title, completed, idempotencyKey, ...stamp }: CreateTodoVars) =>
+    dropForeignWrite(
+      api.example.todo.create(
+        { title, completed, ...identityInput(stamp) },
+        { context: { headers: { "Idempotency-Key": idempotencyKey } } }
+      )
     ),
   onMutate: async vars => {
     await queryClient.cancelQueries({ queryKey: todosKeys.all })
@@ -110,7 +112,7 @@ Hook wrapper stamps identity so a device handover cannot replay one user's write
 
 ```typescript
 export function useCreateTodoMutation() {
-  const mutation = useMutation<Todo, Error, CreateTodoVars>({ mutationKey: ["todos", "create"] })
+  const mutation = useMutation<Todo | null, Error, CreateTodoVars>({ mutationKey: ["todos", "create"] })
   return {
     ...mutation,
     mutate: (payload: { title: string; completed: boolean }, options?) =>
@@ -180,7 +182,7 @@ export const createQueryClient = () =>
 
 **Identity scoping** (`cache-persistence.ts`): every IndexedDB bucket key is suffixed with an FNV-1a hash of the user id (`readCacheIdentity()` / `writeCacheIdentity()`); anonymous bucket is `"anon"`. `purgePersistedCache()` deletes every owned bucket (including the legacy `REACT_QUERY_OFFLINE_CACHE` key) on sign-out, retried up to 3x. `cache-identity.tsx` resolves the session server-side and renders `<CacheIdentityStamp userId>` — mount it per authenticated subtree, never in the root layout (a cookie read there makes every route dynamic, including `/login` and `/~offline`).
 
-**Paused-mutation identity** (`paused-mutation-identity.ts`): `stampIdentity()` writes the hashed identity onto mutation vars under `__identity`; `discardForeignPausedMutations()` removes paused mutations whose stamp differs from the current identity before resume. Unstamped (pre-upgrade) mutations are treated as belonging to the current identity.
+**Paused-mutation identity** (`paused-mutation-identity.ts`): `stampIdentity()` writes the hashed identity onto mutation vars under `__identity`; `discardForeignPausedMutations()` removes paused mutations whose stamp differs from the current identity before resume. Unstamped (pre-upgrade) mutations are treated as belonging to the current identity. A page that stays open skips that check, so the server decides: `identityInput()` sends the stamp in the contract's `identity` field, the backend answers 409 `IDENTITY_MISMATCH` when it is not the session user's, and `dropForeignWrite()` settles the mutation with `null`. The shared hash is `hashIdentity` in `@repo/contracts`.
 
 ## SSR Prefetch / Hydrate
 

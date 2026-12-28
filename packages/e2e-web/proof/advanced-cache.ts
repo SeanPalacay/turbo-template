@@ -1,6 +1,13 @@
+import { randomUUID } from "node:crypto"
 import { expect, type Page } from "@playwright/test"
 
 import { ACCOUNTS, signOutToLogin } from "../fixtures.ts"
+import {
+	expectDroppedSilently,
+	queueTodoAndLeave,
+	returnToTab,
+	takeSavedTodos,
+} from "../queued-write.ts"
 import { gotoAndSettle } from "../service-worker.ts"
 import { persisted, snapshot } from "./advanced-storage.ts"
 import { count, todos, withTodo } from "./advanced-todos.ts"
@@ -61,6 +68,28 @@ export const cacheJourneys: Record<string, ProofJourney> = {
 		})
 		await step(async () => {
 			for (const key of await persisted(page)) expect(first).not.toContain(key)
+		})
+	},
+	"queued-todo-owner": async ({ page, step, useRole }) => {
+		const title = `Proof queued ${randomUUID()}`
+		await step(async () => {
+			await todos(page)
+			await queueTodoAndLeave(page, title)
+		})
+		await step(async () => {
+			const secondTab = await page.context().newPage()
+			await logout(secondTab)
+			await useRole("userB")
+			await todos(secondTab)
+		})
+		await step(async () => {
+			const response = await returnToTab(page)
+			expect(await takeSavedTodos(page, response.url(), title)).toEqual([])
+			expect(response.status()).toBe(409)
+			await expectDroppedSilently(page, title)
+			await useRole("userA")
+			expect(await takeSavedTodos(page, response.url(), title)).toEqual([])
+			await useRole("userB")
 		})
 	},
 	"restore-todos": async ({ page, step }) =>

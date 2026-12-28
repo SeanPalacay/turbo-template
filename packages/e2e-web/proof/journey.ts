@@ -32,7 +32,7 @@ export async function establishSession<Cookie>(
 	}
 ) {
 	// Logout revokes the session server-side, even when its cookies were copied.
-	if (!["sign-out", "personal-cache", "clear-cache-on-logout"].includes(id)) {
+	if (!["sign-out", "personal-cache", "clear-cache-on-logout", "queued-todo-owner"].includes(id)) {
 		const stored = await auth.readStored()
 		if (stored?.session?.user?.email === email) return auth.install(stored.cookies)
 	}
