@@ -48,7 +48,7 @@ const existing: TodoUi = {
 
 beforeEach(() => {
 	vi.useFakeTimers({ shouldAdvanceTime: true })
-	window.localStorage.clear()
+	writeCacheIdentity(null)
 	writeCacheIdentity("user-a")
 	sent = []
 	respond = created
@@ -128,7 +128,7 @@ describe("queued todo writes", () => {
 		await pauseBetweenRetries(result)
 
 		// Another tab signed B in. This page still holds A's write.
-		writeCacheIdentity("user-b")
+		window.localStorage.setItem("turbo-template-cache-identity", hashIdentity("user-b"))
 		respond = created
 		act(() => focusManager.setFocused(true))
 
@@ -213,8 +213,22 @@ describe("the identity stamp", () => {
 		expect(result.current.banner.message).toBe("Taken")
 	})
 
+	it.each([
+		["signs out", null],
+		["shows a page of someone else", hashIdentity("user-b")],
+	])("stays this tab's own when another tab %s", async (_name, stored) => {
+		const { result } = renderQueue()
+		if (stored) window.localStorage.setItem("turbo-template-cache-identity", stored)
+		else window.localStorage.clear()
+
+		act(() => writes.create(result))
+
+		await waitFor(() => expect(sent).toHaveLength(1))
+		expect(sent[0]?.body.identity).toBe(hashIdentity("user-a"))
+	})
+
 	it("is left out when the page does not know who is signed in", async () => {
-		// Blocked storage. Sending a placeholder would get every write refused.
+		// Sending a placeholder would get every write refused.
 		writeCacheIdentity(null)
 		const { result } = renderQueue()
 

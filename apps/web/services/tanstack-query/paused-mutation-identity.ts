@@ -33,24 +33,35 @@ export function stampIdentity<T extends object>(variables: T): T & IdentityStamp
  * The contract's `identity` input for a stamped write. The backend compares it
  * with the session, which is the only check a page that stayed open gets.
  *
- * The anonymous stamp means this browser does not know who is signed in, for
- * example because storage is blocked. It is left out: the backend would refuse it.
+ * The anonymous stamp means this page does not know who is signed in. It is left
+ * out: the backend would refuse it.
  */
 export function identityInput(variables: IdentityStamped): { identity?: string } {
 	const stamp = variables[IDENTITY_FIELD]
 	return stamp && stamp !== ANONYMOUS_CACHE_IDENTITY ? { identity: stamp } : {}
 }
 
+const refusalListeners = new Set<() => void>()
+
+/** Calls `listener` when a refused write shows that this page is another user's. */
+export function onForeignWriteRefused(listener: () => void): () => void {
+	refusalListeners.add(listener)
+	return () => refusalListeners.delete(listener)
+}
+
 /**
- * Settles with `null` when the backend refused the write as another user's.
- * Whoever is signed in now did not make it, so it must not be retried or
- * reported to them.
+ * Settles with `null` when the backend refused the write as another user's. It
+ * was made on a page opened by someone who is no longer signed in, so it is not
+ * retried or reported to the person who is.
  */
 export async function dropForeignWrite<T>(request: Promise<T>): Promise<T | null> {
 	try {
 		return await request
 	} catch (error) {
-		if (error instanceof ApiError && error.code === "IDENTITY_MISMATCH") return null
+		if (error instanceof ApiError && error.code === "IDENTITY_MISMATCH") {
+			for (const listener of refusalListeners) listener()
+			return null
+		}
 		throw error
 	}
 }

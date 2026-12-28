@@ -6,6 +6,7 @@ import { hashIdentity } from "@repo/contracts"
 
 const disk = new Map<string, string>()
 const warning = vi.fn()
+const refresh = vi.fn()
 
 vi.mock("idb-keyval", () => ({
 	get: async (key: string) => disk.get(key),
@@ -13,6 +14,7 @@ vi.mock("idb-keyval", () => ({
 	del: async (key: string) => void disk.delete(key),
 	keys: async () => [...disk.keys()],
 }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }))
 vi.mock("sonner", () => ({ toast: { warning } }))
 vi.mock("@tanstack/react-query-devtools", () => ({ ReactQueryDevtools: () => null }))
 // The probe loop would overrule the connectivity each test sets.
@@ -23,6 +25,8 @@ const { PERSISTED_CACHE_BUSTER, persistedCacheKeyFor, readCacheIdentity, writeCa
 	await import("./cache-persistence")
 const { isPersistedCacheRestoring } = await import("./persisted-cache-restore")
 const { getQueryClient } = await import("./query-client")
+const { dropForeignWrite } = await import("./paused-mutation-identity")
+const { ApiError } = await import("@/core/lib/api-error")
 
 const fetchMock = vi.fn()
 
@@ -73,7 +77,7 @@ const queue = () => getQueryClient().getMutationCache().getAll()
 
 beforeEach(() => {
 	disk.clear()
-	window.localStorage.clear()
+	writeCacheIdentity(null)
 	fetchMock.mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ id: 1 }))))
 	vi.stubGlobal("fetch", fetchMock)
 })
@@ -140,6 +144,16 @@ describe("CacheIdentityStamp", () => {
 
 		expect(queue()).toEqual([])
 		expect(readCacheIdentity()).toBe(hashIdentity("user-b"))
+	})
+
+	it("asks the server again who is signed in when a write is refused", async () => {
+		render(<CacheIdentityStamp userId="user-a" />)
+
+		await dropForeignWrite(
+			Promise.reject(new ApiError(409, "refused", undefined, "IDENTITY_MISMATCH"))
+		)
+
+		expect(refresh).toHaveBeenCalledTimes(1)
 	})
 
 	it("keeps the queue when a visitor's identity becomes known", () => {

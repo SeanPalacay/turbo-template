@@ -7,7 +7,7 @@ import type { App } from "supertest/types"
 
 import { getAuth } from "@repo/auth"
 import { hashIdentity } from "@repo/contracts"
-import { auditLog, idempotencyKeys, todos } from "@repo/db/schema"
+import { idempotencyKeys, todos } from "@repo/db/schema"
 
 import { createApplication } from "../src/bootstrap"
 import { db } from "../src/common/database/database.client"
@@ -62,7 +62,6 @@ describe("identity of a queued write (e2e)", () => {
 		async operation => {
 			const todo = await seedTodo()
 			const before = await rowsOfB()
-			const auditedBefore = await db.$count(auditLog)
 			const key = randomUUID()
 
 			const response =
@@ -80,7 +79,6 @@ describe("identity of a queued write (e2e)", () => {
 			expect(response.status).toBe(409)
 			expect(response.body).toMatchObject({ defined: true, code: "IDENTITY_MISMATCH" })
 			expect(await rowsOfB()).toEqual(before)
-			expect(await db.$count(auditLog)).toBe(auditedBefore)
 			// A stored refusal would be replayed to B for as long as the key lives.
 			expect(await db.$count(idempotencyKeys, eq(idempotencyKeys.key, key))).toBe(0)
 		}

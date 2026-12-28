@@ -58,7 +58,7 @@ const serverApi = await createServerApiClient()   // forwards cookie + x-forward
 const permissions = await serverApi.me.permissions()
 ```
 
-- `ApiError` retains the HTTP `status`, the contract's error `code` and an optional `retryAfter` — classify errors by status, never by message text (the client overwrites the message with the backend JSON body).
+- `ApiError` retains the HTTP `status`, the contract's error `code` and an optional `retryAfter` — classify errors by status, or by the contract's `code` where one status has several meanings, never by message text (the client overwrites the message with the backend JSON body).
 - 429 handling (live countdown toast, disabling the control) is driven by consuming components via `useRateLimitToast`, reading each mutation's own error.
 
 ## Query-Key Factories
@@ -182,7 +182,7 @@ export const createQueryClient = () =>
 
 **Identity scoping** (`cache-persistence.ts`): every IndexedDB bucket key is suffixed with an FNV-1a hash of the user id (`readCacheIdentity()` / `writeCacheIdentity()`); anonymous bucket is `"anon"`. `purgePersistedCache()` deletes every owned bucket (including the legacy `REACT_QUERY_OFFLINE_CACHE` key) on sign-out, retried up to 3x. `cache-identity.tsx` resolves the session server-side and renders `<CacheIdentityStamp userId>` — mount it per authenticated subtree, never in the root layout (a cookie read there makes every route dynamic, including `/login` and `/~offline`).
 
-**Paused-mutation identity** (`paused-mutation-identity.ts`): `stampIdentity()` writes the hashed identity onto mutation vars under `__identity`; `discardForeignPausedMutations()` removes paused mutations whose stamp differs from the current identity before resume. Unstamped (pre-upgrade) mutations are treated as belonging to the current identity. A page that stays open skips that check, so the server decides: `identityInput()` sends the stamp in the contract's `identity` field, the backend answers 409 `IDENTITY_MISMATCH` when it is not the session user's, and `dropForeignWrite()` settles the mutation with `null`. The shared hash is `hashIdentity` in `@repo/contracts`.
+**Paused-mutation identity** (`paused-mutation-identity.ts`): `stampIdentity()` writes the hashed identity onto mutation vars under `__identity`; `discardForeignPausedMutations()` removes paused mutations whose stamp differs from the current identity before resume. Unstamped (pre-upgrade) mutations are treated as belonging to the current identity. A page that stays open skips that check, so the server decides: `identityInput()` sends the stamp in the contract's `identity` field, the backend answers 409 `IDENTITY_MISMATCH` when it is not the session user's, and `dropForeignWrite()` settles the mutation with `null` and has the layout render again. The stamp is the user this tab was rendered for, kept in memory because `localStorage` is shared between tabs. The shared hash is `hashIdentity` in `@repo/contracts`.
 
 ## SSR Prefetch / Hydrate
 
@@ -202,6 +202,6 @@ It is imported for its (nonexistent) side effect in `app/layout.tsx` but **initi
 1. **The typed client (`api` / `createServerApiClient()`) + query-key factories** — never a raw `fetch(` (lint error) and never an `orpc.*` client.
 2. One hook file per feature: `features/[feature]/api/[feature].hooks.ts`, marked `"use client"`.
 3. Mutations that must survive offline reload use `setMutationDefaults` under a stable key + a thin `useMutation({ mutationKey })` wrapper. Re-register defaults before `resumePausedMutations()`.
-4. Classify errors by `ApiError.status`, not message text. Never retry 401/403.
+4. Classify errors by `ApiError.status` or `ApiError.code`, not message text. Never retry 401/403.
 5. Persistence uses `shouldPersistQuery` (excludes `NON_PERSISTED_QUERY_ROOTS`), not `shouldDehydrateQuery`. Add new sensitive roots to the exclusion list.
 6. The persister does not inherit QueryClient dehydrate/hydrate options — reuse the exported serializer helpers.

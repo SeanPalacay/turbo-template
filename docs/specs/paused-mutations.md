@@ -49,8 +49,8 @@ is a test name.
 | T11 | Failure: rollback and banner | `handleTodoMutationError`, `useTodoReplayErrors` | "rolls back and shows the banner when a write fails" |
 | T12 | Sign-out clears memory, then disk | `useSignOutMutation`, `purgePersistedCache` | "clears memory, then disk, then navigates", "queryClient.clear() empties the mutation cache too", "deletes every cache bucket, including one left by a crashed session", "sign-out purges every persisted cache entry from IndexedDB" |
 | T13 | Stays paused after an offline reload | `resumePausedMutations` | "keeps a restored write paused while still offline" |
-| T14 | Cleared when one signed-in user replaces another | `CacheIdentityStamp` | "clears the queue when one signed-in user replaces another" |
-| T15 | Another identity's write refused | `TodosController` in `apps/backend`, `dropForeignWrite` in `services/tanstack-query/paused-mutation-identity.ts` | "drops a refused %s without a retry, banner or log", "refuses another identity's %s and changes nothing", "is saved for no one, and the next user sees no error" |
+| T14 | Cleared when one signed-in user replaces another in a layout that stays mounted | `CacheIdentityStamp` | "clears the queue when one signed-in user replaces another" |
+| T15 | Another identity's write refused | `TodosController` in `apps/backend`, `dropForeignWrite` in `services/tanstack-query/paused-mutation-identity.ts` | "drops a refused %s without a retry, banner or log", "refuses another identity's %s and changes nothing", "is saved for no one, and the next user sees no error", "stays this tab's own when another tab %s", "asks the server again who is signed in when a write is refused" |
 
 Not drawn because no code does it:
 
@@ -71,18 +71,31 @@ through T5. Fixed in #140.
 
 The server now decides (T15). Each write carries the stamp of who queued it, and
 the backend refuses one that is not the session user's with `IDENTITY_MISMATCH`.
-The client drops it without a retry or a banner, and reads the list again. A
+The client drops it without a retry or a banner, reads the list again, and
+renders the page again as the current user. The stamp is the user this tab's
+page was rendered for, so another tab signing in or out does not change it. A
 check in the browser is not enough: `belongsToCurrentIdentity` reads
 `localStorage`, which sign-in does not write, so after an expired session it can
 still name the previous user.
+
+Two limits. Someone who types a todo into a page still open as the previous user
+loses that one write without a message; the page is theirs from then on. And a
+tab still running code from before the fix sends no stamp until it reloads.
 
 Chrome writes its own console line for every 4xx response, this one included. A
 page cannot prevent that. The app logs nothing.
 
 **Finding 3 (accepted).** **Unstamped writes are replayed as the current user**
 by design, to keep writes queued before stamping existed. Recorded 2026-12-23.
-A write queued while the browser did not know who was signed in, for example
-because storage is blocked, is sent without a stamp and treated the same way.
+A write made on a page that does not know who is signed in is sent without a
+stamp and treated the same way. Number 2 is retired.
+
+**Finding 4 (open).** **The previous user's list stays in memory after a new
+layout mounts.** `CacheIdentityStamp` writes the identity while rendering, and
+its effect then compares that value with itself, so only a layout that stays
+mounted clears the cache. When A's session expires and B signs in in the same
+tab, B can see A's todos until they are read again. A queued write is still
+refused (T15).
 
 ## Decisions
 

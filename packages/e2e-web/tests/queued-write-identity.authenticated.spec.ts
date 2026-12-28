@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, test, type Page } from "@playwright/test"
 
-import { installSessionReadRecovery, signInAs, signOutToLogin } from "../fixtures"
+import { ACCOUNTS, installSessionReadRecovery, signInAs, signOutToLogin } from "../fixtures"
 import {
 	expectDroppedSilently,
 	queueTodoAndLeave,
@@ -63,6 +63,14 @@ test.describe("a write queued before the browser changed hands", () => {
 		expect(writes).toHaveLength(1)
 		// Chrome logs every 4xx response itself; a page can't prevent that line.
 		expect(errors.filter(text => !/^Failed to load resource:.*\b409\b/.test(text))).toEqual([])
+
+		// The tab now belongs to B, whose own todo is saved.
+		const own = `added by B ${randomUUID().slice(0, 8)}`
+		await expect(tabOfA.getByText(ACCOUNTS.userB.email)).toBeVisible()
+		await tabOfA.getByRole("textbox", { name: "New todo title" }).fill(own)
+		await tabOfA.getByRole("button", { name: /^add$/i }).click()
+		await expect(tabOfA.getByRole("checkbox", { name: `Toggle ${own}`, exact: true })).toBeEnabled()
+		expect(await takeSavedTodos(secondTab, response.url(), own)).toHaveLength(1)
 
 		await signInAs(secondTab, "userA")
 		expect(await takeSavedTodos(secondTab, response.url(), title)).toEqual([])

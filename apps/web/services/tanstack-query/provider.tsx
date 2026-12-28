@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister"
 import {
 	dehydrate,
@@ -25,7 +26,7 @@ import {
 	readCacheIdentity,
 	writeCacheIdentity,
 } from "./cache-persistence"
-import { discardForeignPausedMutations } from "./paused-mutation-identity"
+import { discardForeignPausedMutations, onForeignWriteRefused } from "./paused-mutation-identity"
 import { markPersistedCacheRestored, markPersistedCacheRestoring } from "./persisted-cache-restore"
 import { deserializeQueryData, getQueryClient } from "./query-client"
 
@@ -79,6 +80,11 @@ export function CacheIdentityStamp({ userId }: Readonly<{ userId: string | null 
 			queryClient.clear()
 		}
 	}, [userId, queryClient])
+
+	// The session changed in another tab. Rendering the layout again hands this
+	// component the new user, so that person's next write is not refused too.
+	const router = useRouter()
+	React.useEffect(() => onForeignWriteRefused(() => router.refresh()), [router])
 
 	return null
 }

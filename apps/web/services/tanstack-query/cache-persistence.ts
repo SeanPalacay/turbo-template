@@ -117,11 +117,18 @@ export async function flushPersistedQueryCache(): Promise<void> {
 }
 
 /**
+ * Whose page this tab shows. `localStorage` is shared, so another tab signing
+ * in or out must not change it.
+ */
+let tabIdentity: string | null = null
+
+/**
  * Current cache identity, read synchronously so the persister can derive its
  * key on every storage call without waiting on a session round-trip.
  */
 export function readCacheIdentity(): string {
 	if (typeof window === "undefined") return ANONYMOUS_CACHE_IDENTITY
+	if (tabIdentity) return tabIdentity
 
 	try {
 		return window.localStorage.getItem(IDENTITY_STORAGE_KEY) || ANONYMOUS_CACHE_IDENTITY
@@ -136,14 +143,12 @@ export function readCacheIdentity(): string {
 export function writeCacheIdentity(userId: string | null | undefined): void {
 	if (typeof window === "undefined") return
 
+	tabIdentity = userId ? hashIdentity(userId) : null
 	try {
-		if (!userId) {
-			window.localStorage.removeItem(IDENTITY_STORAGE_KEY)
-			return
-		}
-		window.localStorage.setItem(IDENTITY_STORAGE_KEY, hashIdentity(userId))
+		if (tabIdentity) window.localStorage.setItem(IDENTITY_STORAGE_KEY, tabIdentity)
+		else window.localStorage.removeItem(IDENTITY_STORAGE_KEY)
 	} catch {
-		// Storage unavailable — the anonymous bucket is the safe default.
+		// Storage unavailable: this tab still knows, and the next load starts anonymous.
 	}
 }
 
