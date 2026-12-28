@@ -39,7 +39,7 @@ Without a lock it behaves like a count outside it.
 
 ## Findings in the current code
 
-**1. Zero Admins is reachable with three concurrent requests.**
+**Finding 1 (open).** **Zero Admins is reachable with three concurrent requests.**
 `SELECT … FOR UPDATE` in `removeRole` only sees rows that existed when the
 statement started. Start with one Admin, A. All three requests are made by A.
 
@@ -57,14 +57,14 @@ Request 3 has to stall inside its own statement, so without the sleep the window
 is very small. The concurrency test in `privilege-guards.spec.ts` uses
 two requests, which cannot reach this.
 
-**2. A grant can commit after its actor lost Admin.** `holdsAdmin` reads without
+**Finding 2 (open).** **A grant can commit after its actor lost Admin.** `holdsAdmin` reads without
 a lock. The result matches "grant first, then removal", so it may be acceptable.
 
 **Suggested fix for 1 and 2:** have every Admin grant and removal first run
 `SELECT … FOR UPDATE` on the Admin row in `roles`, and read memberships, including
 `holdsAdmin`, in a later statement. That is the `role_lock` design.
 
-**3. The last Admin can delete their own account, with no concurrency at all.**
+**Finding 3 (open).** **The last Admin can delete their own account, with no concurrency at all.**
 `user.deleteUser` is enabled in `packages/auth/src/config.ts` with no last-Admin
 guard, and `user_roles.user_id` cascades on delete. Checked against a local
 backend: one `POST /api/v1/auth/delete-user` took the Admin count from 1 to 0.

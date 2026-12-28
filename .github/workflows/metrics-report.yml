@@ -2,10 +2,11 @@ name: Metrics report
 
 # Monthly throughput and quality report (scripts/metrics-report.mjs): merged
 # PRs, contributors, agent share, revert rate, guardrails, eslint-disable count,
-# comment lines per workspace, CI failures by check and CI minutes per merged
-# PR. Every run covers the last 6 complete months, so the first run is the
-# baseline. Results go to the job summary and the run log. A metric that cannot be read shows
-# "not measured"; the run does not fail because of it.
+# hand-written comment lines, verification debt, skill prose, untagged rule
+# instructions, CI failures by check and CI minutes per merged PR. Every run
+# covers the last 6 complete months, so the first run is the baseline. Results go
+# to the job summary and the run log. A metric that cannot be read shows "not
+# measured"; the run does not fail because of it.
 #
 # Automerge pilot: NO-GO, decided 2026-12-24. Blocker: the report has no full
 # month since the verification gates landed (December 2026), and it needs two.
