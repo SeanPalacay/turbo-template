@@ -58,7 +58,7 @@ Not drawn because no code does it:
 
 ## Findings
 
-**Finding 1 (open).** **A queued write can be sent as another user.** The identity check runs only
+**Finding 1.** **A queued write can be sent as another user.** The identity check runs only
 after a restore from disk (T8). A page that stays loaded resumes through T5.
 
 1. A adds a todo, the request fails, and A switches tab before the retry.
