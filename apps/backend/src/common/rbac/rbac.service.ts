@@ -122,13 +122,42 @@ export class RbacService {
 	}
 
 	/**
+	 * Queue behind every other change to who holds Admin, until this transaction
+	 * ends. Must be the transaction's first statement: under READ COMMITTED only
+	 * a statement that starts after the lock sees what the previous holder
+	 * committed. See docs/specs/admin-grants.
+	 */
+	private async lockAdminRole(tx: TransactionLike): Promise<void> {
+		await tx.select({ id: roles.id }).from(roles).where(eq(roles.name, ADMIN_ROLE)).for("update")
+	}
+
+	/** Call after {@link lockAdminRole}. Returns whether the user holds Admin. */
+	private async assertNotLastAdmin(
+		tx: TransactionLike,
+		userId: string,
+		message: string,
+		reason: string
+	): Promise<boolean> {
+		const holders = await tx
+			.select({ userId: userRoles.userId })
+			.from(userRoles)
+			.innerJoin(roles, eq(userRoles.roleId, roles.id))
+			.where(eq(roles.name, ADMIN_ROLE))
+
+		const holdsAdmin = holders.some(holder => holder.userId === userId)
+		if (holdsAdmin && holders.length <= 1) {
+			throw new PrivilegeGuardError("CONFLICT", message, reason)
+		}
+		return holdsAdmin
+	}
+
+	/**
 	 * Whether a user holds the Admin role, read straight from the database.
 	 *
 	 * Deliberately not routed through {@link hasRole}: that consults the
 	 * in-process cache, and a privilege-tier decision must not be made from a
-	 * value that a stale or otherwise untrusted cache entry could supply. Reading inside
-	 * the caller's transaction also means the check sees the same snapshot as
-	 * the write it guards.
+	 * value that a stale or otherwise untrusted cache entry could supply. Call it
+	 * after {@link lockAdminRole}, so the answer still holds when the write commits.
 	 */
 	private async holdsAdmin(tx: TransactionLike, candidateId: string): Promise<boolean> {
 		const [row] = await tx
@@ -164,6 +193,8 @@ export class RbacService {
 				attempted: { roleName },
 			},
 			async tx => {
+				if (roleName === ADMIN_ROLE) await this.lockAdminRole(tx)
+
 				const [user] = await tx.select().from(users).where(eq(users.id, userId))
 				if (!user) throw new ORPCError("NOT_FOUND", { message: `User with ID ${userId} not found` })
 
@@ -213,10 +244,7 @@ export class RbacService {
 	/**
 	 * Revoke a role. Same in-transaction audit guarantee as {@link assignRole}.
 	 *
-	 * Removing the last Admin is refused. The count is taken
-	 * **inside** the transaction and takes a row lock, which is what closes the
-	 * check-then-write race between concurrent requests, so at most one of
-	 * two concurrent removals succeeds.
+	 * Removing the last Admin is refused.
 	 */
 	async removeRole(userId: string, roleName: string, actorId: string | null): Promise<void> {
 		await this.runGuarded(
@@ -228,6 +256,8 @@ export class RbacService {
 				attempted: { roleName },
 			},
 			async tx => {
+				if (roleName === ADMIN_ROLE) await this.lockAdminRole(tx)
+
 				const [user] = await tx.select().from(users).where(eq(users.id, userId))
 				if (!user) throw new ORPCError("NOT_FOUND", { message: `User with ID ${userId} not found` })
 
@@ -235,25 +265,12 @@ export class RbacService {
 				if (!role) throw new ORPCError("NOT_FOUND", { message: `Role "${roleName}" not found` })
 
 				if (role.name === ADMIN_ROLE) {
-					// `FOR UPDATE` locks every Admin membership row for the rest of
-					// this transaction. A concurrent removal blocks here until we
-					// commit or roll back, then re-reads the real remaining count
-					// instead of a stale one.
-					const holders = await tx
-						.select({ userId: userRoles.userId })
-						.from(userRoles)
-						.where(eq(userRoles.roleId, role.id))
-						.for("update")
-
-					const targetHolds = holders.some(holder => holder.userId === userId)
-
-					if (targetHolds && holders.length <= 1) {
-						throw new PrivilegeGuardError(
-							"CONFLICT",
-							"Cannot remove the last Admin — at least one Admin must remain",
-							"removal would leave zero Admin holders"
-						)
-					}
+					await this.assertNotLastAdmin(
+						tx,
+						userId,
+						"Cannot remove the last Admin — at least one Admin must remain",
+						"removal would leave zero Admin holders"
+					)
 				}
 
 				const removed = await tx
@@ -281,14 +298,65 @@ export class RbacService {
 	}
 
 	/**
+	 * Delete a user's account, unless they are the last Admin.
+	 *
+	 * The row is deleted here rather than by Better Auth afterwards, because the
+	 * lock ends with this transaction: a check on its own would let two Admins
+	 * both pass it and then both leave.
+	 *
+	 * @throws {ORPCError} `CONFLICT` when the user is the last Admin.
+	 */
+	async deleteAccount(userId: string): Promise<void> {
+		await this.runGuarded(
+			{
+				action: "account.delete",
+				actorId: userId,
+				targetType: "user",
+				targetId: userId,
+				attempted: {},
+			},
+			async tx => {
+				await this.lockAdminRole(tx)
+				const heldAdmin = await this.assertNotLastAdmin(
+					tx,
+					userId,
+					"Cannot delete the last Admin — at least one Admin must remain",
+					"deletion would leave zero Admin holders"
+				)
+
+				await tx.delete(users).where(eq(users.id, userId))
+
+				if (heldAdmin) {
+					await this.auditService.record(
+						{
+							domain: AUDIT_DOMAIN_RBAC,
+							action: "account.delete",
+							// The account is gone, and `actor_id` references it.
+							actorId: null,
+							targetType: "user",
+							targetId: userId,
+							oldValue: { roleHeld: true, roleName: ADMIN_ROLE },
+							newValue: { roleHeld: false },
+							reason: "account deleted by its owner",
+						},
+						tx
+					)
+				}
+			}
+		)
+
+		await this.cacheService.invalidate(userId)
+	}
+
+	/**
 	 * Run a privileged mutation, converting a guard rejection into an audited
 	 * denial and the right HTTP status.
 	 *
-	 * The guard runs inside the transaction so it reads the same snapshot as
-	 * the write it protects, but its rejection rolls that transaction back —
-	 * which would take the denial entry with it. So the denial is written
-	 * afterwards, on its own: a refused attempt has nothing to roll back, and
-	 * losing the record of who tried is worse than recording it separately.
+	 * The guard runs inside the transaction, so its rejection rolls that
+	 * transaction back — which would take the denial entry with it. So the denial
+	 * is written afterwards, on its own: a refused attempt has nothing to roll
+	 * back, and losing the record of who tried is worse than recording it
+	 * separately.
 	 */
 	private async runGuarded(
 		context: {

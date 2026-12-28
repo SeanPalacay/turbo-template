@@ -2,8 +2,8 @@
  * Privilege-tier collapse and last-Admin protection.
  *
  * Against a real Postgres, because both guarantees are transactional: the
- * last-Admin count must be taken under a row lock inside the same transaction
- * as the removal, and the check-then-write race this closes only exists between concurrent
+ * last-Admin count must be taken after locking the Admin role row, inside the
+ * same transaction as the removal, and the check-then-write race this closes only exists between concurrent
  * database transactions. A mocked db cannot exhibit it, so a mocked test could
  * not catch its return.
  *
@@ -14,7 +14,7 @@
  * still runs.
  */
 
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 
 import { auditLog, roles, userRoles, users } from "@repo/db/schema"
 
@@ -77,6 +77,22 @@ async function cleanup() {
 	}
 }
 
+async function createUsers() {
+	const now = new Date()
+	await db
+		.insert(users)
+		.values(
+			ALL_USERS.map(id => ({
+				id,
+				name: id,
+				email: `${id}@test.local`,
+				createdAt: now,
+				updatedAt: now,
+			}))
+		)
+		.onConflictDoNothing()
+}
+
 /** Reset Admin membership to exactly the given users. */
 async function setAdmins(ids: string[]) {
 	for (const id of ALL_USERS) {
@@ -99,6 +115,50 @@ function makeService() {
 	return new RbacService(new RbacCacheService(null), new AuditService())
 }
 
+type QueryConfig = { text: string }
+type PooledClient = {
+	query: (config: QueryConfig, params?: unknown[]) => Promise<unknown>
+	release: (error?: unknown) => void
+}
+type Pool = { connect: () => Promise<PooledClient> }
+
+/**
+ * Run `intercept` on every statement of the next transaction, and only that one.
+ * Call it right before starting the request to slow down.
+ */
+function interceptNextTransaction(
+	intercept: (config: QueryConfig) => QueryConfig | Promise<QueryConfig>
+) {
+	const pool = db.$client as unknown as Pool
+	const connect = pool.connect.bind(pool)
+	jest.spyOn(pool, "connect").mockImplementationOnce(async () => {
+		const client = await connect()
+		const query = client.query.bind(client)
+		const release = client.release.bind(client)
+		client.query = async (config, params) => query(await intercept(config), params)
+		client.release = error => {
+			client.query = query
+			client.release = release
+			release(error)
+		}
+		return client
+	})
+}
+
+/** Resolves once some backend waits on a lock of the given `pg_locks` types. */
+async function waitUntilBlocked(locktypes: string[]) {
+	for (let attempt = 0; attempt < 500; attempt++) {
+		const { rows } = await db.execute(
+			sql`select 1 from pg_locks where not granted and locktype in ${locktypes}`
+		)
+		if (rows.length > 0) return
+		await new Promise(resolve => setTimeout(resolve, 10))
+	}
+	throw new Error(`no request ever waited on ${locktypes.join(" or ")}`)
+}
+
+const HOLD_KEY = 7_041_990
+
 async function denialsFor(actorId: string) {
 	const rows = await db.select().from(auditLog).where(eq(auditLog.actorId, actorId))
 	return rows.filter(r => r.outcome === "denied")
@@ -117,17 +177,7 @@ beforeAll(async () => {
 	adminRoleId = admin.id
 
 	await cleanup()
-
-	const now = new Date()
-	await db.insert(users).values(
-		ALL_USERS.map(id => ({
-			id,
-			name: id,
-			email: `${id}@test.local`,
-			createdAt: now,
-			updatedAt: now,
-		}))
-	)
+	await createUsers()
 
 	// "Last Admin" is a global condition, so the fixtures have to be the only
 	// holders while these tests run. Real memberships are set aside and put
@@ -288,6 +338,76 @@ describe("last Admin cannot be removed", () => {
 		30_000
 	)
 
+	itDb(
+		"keeps an Admin when a removal's locking read started before the target was granted",
+		async () => {
+			// One Admin, A, makes all three requests. The held removal has taken its
+			// snapshot but no row lock yet, so it can't see the grant that follows.
+			const service = makeService()
+			await setAdmins([ADMIN_A])
+
+			let held: Promise<unknown> = Promise.resolve()
+			await db.transaction(async gate => {
+				await gate.execute(sql`select pg_advisory_xact_lock(${HOLD_KEY})`)
+				let holding = false
+				interceptNextTransaction(config => {
+					if (holding || !config.text.endsWith("for update")) return config
+					holding = true
+					return {
+						...config,
+						text: config.text.replace(
+							" where ",
+							` where (select pg_advisory_xact_lock_shared(${HOLD_KEY})) is not null and `
+						),
+					}
+				})
+				held = service.removeRole(ADMIN_B, "Admin", ADMIN_A).catch((error: unknown) => error)
+				await waitUntilBlocked(["advisory"])
+
+				await service.assignRole(ADMIN_B, "Admin", ADMIN_A)
+				await service.removeRole(ADMIN_A, "Admin", ADMIN_A)
+			})
+			const outcome = await held
+
+			expect(await adminCount()).toBe(1)
+			expect(outcome).toMatchObject({ code: "CONFLICT" })
+		},
+		30_000
+	)
+
+	itDb(
+		"makes a removal wait for a grant the removed Admin is still making",
+		async () => {
+			const service = makeService()
+			await setAdmins([ADMIN_A, ADMIN_B])
+
+			let finishGrant = () => {}
+			const paused = new Promise<void>(resolve => (finishGrant = resolve))
+			let reachedWrite = () => {}
+			const atWrite = new Promise<void>(resolve => (reachedWrite = resolve))
+			interceptNextTransaction(async config => {
+				if (config.text.startsWith('insert into "user_roles"')) {
+					reachedWrite()
+					await paused
+				}
+				return config
+			})
+			const grant = service.assignRole(SUBJECT, "Admin", ADMIN_A)
+			await atWrite
+
+			const removal = service.removeRole(ADMIN_A, "Admin", ADMIN_B)
+			const first = await Promise.race([
+				removal.then(() => "removal committed"),
+				waitUntilBlocked(["transactionid", "tuple"]).then(() => "removal waits"),
+			])
+			finishGrant()
+			await Promise.all([grant, removal])
+
+			expect(first).toBe("removal waits")
+		},
+		30_000
+	)
+
 	itDb("still allows removing a non-Admin role from the last Admin", async () => {
 		await setAdmins([ADMIN_A])
 		await makeService().assignRole(ADMIN_A, "User", ADMIN_A)
@@ -302,4 +422,101 @@ describe("last Admin cannot be removed", () => {
 		await expect(makeService().removeRole(SUBJECT, "Admin", ADMIN_A)).resolves.toBeUndefined()
 		expect(await adminCount()).toBe(1)
 	})
+})
+
+describe("account deletion keeps an Admin", () => {
+	beforeEach(async () => {
+		if (!dbTests.ready || adminSeed.missing) return
+		await cleanup()
+		await createUsers()
+	})
+
+	const accountExists = async (id: string) =>
+		(await db.select().from(users).where(eq(users.id, id))).length === 1
+
+	itDb("refuses the last Admin and audits the refusal", async () => {
+		await setAdmins([ADMIN_A])
+
+		await expect(makeService().deleteAccount(ADMIN_A)).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: expect.stringMatching(/Cannot delete the last Admin/) as unknown,
+		})
+
+		expect(await accountExists(ADMIN_A)).toBe(true)
+		expect(await adminCount()).toBe(1)
+		const denials = await denialsFor(ADMIN_A)
+		expect(denials).toHaveLength(1)
+		expect(denials[0]!.action).toBe("account.delete")
+		expect(denials[0]!.reason).toMatch(/zero Admin/)
+	})
+
+	itDb("rolls the deletion back when its audit entry can't be written", async () => {
+		await setAdmins([ADMIN_A, ADMIN_B])
+		const audit = new AuditService()
+		jest.spyOn(audit, "record").mockRejectedValue(new Error("audit down"))
+		const service = new RbacService(new RbacCacheService(null), audit)
+
+		await expect(service.deleteAccount(ADMIN_A)).rejects.toThrow("audit down")
+
+		expect(await accountExists(ADMIN_A)).toBe(true)
+		expect(await adminCount()).toBe(2)
+	})
+
+	itDb(
+		"lets one of the last two Admins leave when both delete at once",
+		async () => {
+			const service = makeService()
+			for (let round = 1; round <= 10; round++) {
+				await createUsers()
+				await setAdmins([ADMIN_A, ADMIN_B])
+
+				const results = await Promise.allSettled([
+					service.deleteAccount(ADMIN_A),
+					service.deleteAccount(ADMIN_B),
+				])
+
+				expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1)
+				expect(await adminCount()).toBe(1)
+			}
+		},
+		30_000
+	)
+
+	itDb(
+		"does not grant Admin to an account that is being deleted",
+		async () => {
+			const service = makeService()
+			await setAdmins([ADMIN_A])
+
+			let finishDelete = () => {}
+			const paused = new Promise<void>(resolve => (finishDelete = resolve))
+			let reachedDelete = () => {}
+			const atDelete = new Promise<void>(resolve => (reachedDelete = resolve))
+			interceptNextTransaction(async config => {
+				if (config.text.startsWith('delete from "users"')) {
+					reachedDelete()
+					await paused
+				}
+				return config
+			})
+			const deletion = service.deleteAccount(SUBJECT)
+			await atDelete
+
+			const grant = service
+				.assignRole(SUBJECT, "Admin", ADMIN_A)
+				.then(() => "granted")
+				.catch((error: unknown) => error)
+			const first = await Promise.race([
+				grant,
+				waitUntilBlocked(["transactionid", "tuple"]).then(() => "grant waits"),
+			])
+			finishDelete()
+			await deletion
+
+			expect(first).toBe("grant waits")
+			expect(await grant).toMatchObject({ code: "NOT_FOUND" })
+			expect(await adminCount()).toBe(1)
+		},
+		30_000
+	)
 })
