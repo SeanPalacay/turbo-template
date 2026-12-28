@@ -36,6 +36,7 @@
 		"typecheck": "turbo run typecheck",
 		"check:push": "sh -e .husky/pre-push",
 		"ruler:apply": "pnpm dlx @intellectronica/ruler@0.3.46 apply",
+		"comments:prune": "node tooling/eslint/comment-ceiling.mjs prune",
 		"guardrails:sample": "node tooling/eslint/guardrail-loop.mjs sample",
 		"guardrails:report": "node tooling/eslint/guardrail-loop.mjs report",
 		"prepare": "husky"

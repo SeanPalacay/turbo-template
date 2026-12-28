@@ -32,8 +32,8 @@
 		"lint": "eslint --flag unstable_native_nodejs_ts_config \"**/*.mjs\" --max-warnings 0",
 		"lint:fix": "eslint --flag unstable_native_nodejs_ts_config \"**/*.mjs\" --fix",
 		"typecheck": "tsc --noEmit",
-		"test": "node --test type-safety.test.mjs access-marker.test.mjs guardrail-loop.test.mjs boundaries.test.mjs contract-first.test.mjs effects.test.mjs timers.test.mjs app-structure.test.mjs conventions.test.mjs env-access.test.mjs disable-comments.test.mjs project-root.test.mjs release-rules.test.mjs",
-		"test:cov": "node --test type-safety.test.mjs access-marker.test.mjs guardrail-loop.test.mjs boundaries.test.mjs contract-first.test.mjs effects.test.mjs timers.test.mjs app-structure.test.mjs conventions.test.mjs env-access.test.mjs disable-comments.test.mjs project-root.test.mjs release-rules.test.mjs"
+		"test": "node --test type-safety.test.mjs access-marker.test.mjs guardrail-loop.test.mjs boundaries.test.mjs contract-first.test.mjs effects.test.mjs timers.test.mjs app-structure.test.mjs conventions.test.mjs env-access.test.mjs disable-comments.test.mjs comment-ceiling.test.mjs project-root.test.mjs release-rules.test.mjs",
+		"test:cov": "node --test type-safety.test.mjs access-marker.test.mjs guardrail-loop.test.mjs boundaries.test.mjs contract-first.test.mjs effects.test.mjs timers.test.mjs app-structure.test.mjs conventions.test.mjs env-access.test.mjs disable-comments.test.mjs comment-ceiling.test.mjs project-root.test.mjs release-rules.test.mjs"
 	},
 	"dependencies": {
 		"@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
@@ -63,6 +63,7 @@
 		"!eslint.config.mjs",
 		"!release-rules.mjs",
 		"!guardrail-loop.mjs",
+		"!comment-ceiling.mjs",
 		"README.md"
 	],
 	"peerDependencies": {

@@ -15,6 +15,7 @@ checks that turn a mistake we keep correcting into one the tools catch.
 | `conventions.mjs`                 | Kebab-case TS/TSX files and folders in apps/ and packages/ (lint + structural test); `size-*` for equal `w-*`/`h-*` in apps/web (shadcn `core/components/ui` excluded)                     |
 | `env-access.mjs`                  | Backend `process.env` only through `@/config/env.config` (lint + structural test; exceptions: the config, the early-boot snapshot, specs)                                                  |
 | `disable-comments.mjs`            | `eslint-disable` needs a reason, no blanket or unused disables; tests/CLI allow `console`/env by config; remaining directives must match `disable-allowlist.json` (test reports the count) |
+| `comment-ceiling.mjs`             | The most comment lines each workspace may have (`comment-ceiling.json`), and the count the metrics report uses                                                                             |
 | `guardrail-loop.mjs`              | The weekly sample and the monthly count below                                                                                                                                              |
 
 ## From a review correction to a guardrail
@@ -82,6 +83,26 @@ completed in the period. Both commands need the GitHub CLI (`gh`), signed in.
 `no-warning-comments` fails lint when a comment starts with `TODO`, `FIXME`, `HACK`,
 or `XXX`, including JSDoc. Resolve the work in the change or track it in an issue.
 
+## Comment ceiling
+
+`comment-ceiling.json` holds the most comment lines each workspace may have. A
+test fails when one goes over. Comments go stale and get copied, so growth needs
+a decision. Generated files don't count.
+
+A comment is allowed when it says something the code can't:
+
+- **External constraint:** a library bug, a protocol rule or a platform limit.
+- **Security reason.**
+- **`eslint-disable` reason.**
+- **JSDoc on a package's public export.**
+
+Remove any other comment, or put it in the pull request description.
+
+After removing comments, run `pnpm comments:prune` and commit the lower numbers.
+No command raises one. To raise a number, edit the file by hand, then add the
+`comment-ceiling` label or check the box in the pull request description, and say
+why. A new workspace starts at 0, so its first number is a raise too.
+
 ## Using the presets in your project
 
 The three presets are published to GitHub Packages:
@@ -140,8 +161,8 @@ RUN --mount=type=secret,id=npm_token \
 
 6. Run `pnpm lint` and follow the upgrade note below.
 
-`pnpm guardrails:sample`, `guardrails:report` and the metrics report use scripts
-that stay in the template repository.
+`pnpm guardrails:sample`, `guardrails:report`, `comments:prune` and the metrics
+report use scripts that stay in the template repository.
 
 ## Upgrading
 

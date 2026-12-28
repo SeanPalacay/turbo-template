@@ -25,6 +25,17 @@ If an agent wrote this PR and its commits carry no such trailer, add the
 weekly review sample use this.
 -->
 
+## Comment ceiling
+
+- [ ] This pull request raises a number in `tooling/eslint/comment-ceiling.json` on purpose
+
+Reason:
+
+<!--
+Leave this alone unless you raised a number. Raising one needs this box or the
+`comment-ceiling` label. See tooling/eslint/README.md#comment-ceiling.
+-->
+
 ## Reviewer
 
 - [ ] This review corrected a mistake I've corrected before → filed a guardrail issue
