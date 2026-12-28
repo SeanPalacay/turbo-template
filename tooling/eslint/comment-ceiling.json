@@ -4,7 +4,7 @@
 	"apps/web": 2302,
 	"packages/auth": 556,
 	"packages/contracts": 370,
-	"packages/db": 233,
+	"packages/db": 234,
 	"packages/e2e-web": 648,
 	"packages/observability": 160,
 	"tooling/eslint": 947,
