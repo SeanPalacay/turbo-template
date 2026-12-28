@@ -159,7 +159,9 @@ export function commentDensity(byWorkspace) {
 		}))
 }
 
-const FINDING_HEADING = /^\*\*(?:finding\s+)?\d+\b/i
+/** Anything that looks like a finding's title, so that a misspelled one is not skipped. */
+const FINDING_HEADING =
+	/^\s*(?:#+\s+(?:\*\*)?findings?\s+#?\d|(?:[-+*>]\s+)*\*\*(?:findings?\s+#?\d|\d+\.\s))/i
 const FINDING_MARKER = /^\*\*Finding \d+ \((open|fixed|accepted)\)\.\*\*/
 
 /**
@@ -458,8 +460,8 @@ export function renderReport(months, generatedAt, sinceLast = null, now = null) 
 		"- **`eslint-disable` directives:** a raw count of comment directives in tracked source, at the end of the month.",
 		"- **Comment lines:** lines starting with `//`, `/*` or `*` in the TypeScript, JavaScript and Dart files of each workspace, its root and tests included. Generated files are left out of both comment and total lines.",
 		"- **Verification debt:** findings marked `open` on the pages under `docs/specs/`. A finding is `open`, `fixed` or `accepted`. A finding without a valid state makes the metric not measured. n/a means there were no spec pages yet.",
-		"- **Skills:** folders with a `SKILL.md` in `.ruler/skills/`. Vendored ones also have a `SOURCE.md`; the rest are local. Markdown lines cover every `.md` file under `.ruler/skills/`.",
-		"- **Rule instructions without a tag:** list items in `.ruler/*.md`, nested ones included, that do not start with **Enforced** or **Not enforceable**.",
+		"- **Skills:** folders with a `SKILL.md` in `.ruler/skills/`. Vendored ones also have a `SOURCE.md`; the rest are local, including skills copied before `SOURCE.md` was used. Markdown lines cover every `.md` file under `.ruler/skills/`.",
+		"- **Rule instructions without a tag:** list items in `.ruler/*.md`, nested ones included, that do not start with **Enforced** or **Not enforceable**. Months before the tags existed count every item.",
 		"- **CI failures by check:** failed jobs in the CI workflow's runs created in the month, every attempt included (a flaky job re-run to green still counts). Pre-push runs locally and is not measured.",
 		"- **CI minutes:** wall-clock duration of the CI workflow's runs created in the month (parallel jobs bill more). A proxy for verification cost.",
 		`- **Performance:** the last CI performance run on \`dev\` in the month against the last one before the month. Route sizes count from ${BUNDLE_NOISE * 100}%; timings count past the run's warning threshold and floor. Run results are kept 90 days, so older months show "not yet measured".`
@@ -599,8 +601,8 @@ function commentsAt(rev) {
 
 /** @param {string} rev @param {string} folder @param {RegExp} pattern */
 function pathsAt(rev, folder, pattern) {
-	return run("git", ["ls-tree", "-r", "--name-only", rev, "--", folder])
-		.split("\n")
+	return run("git", ["ls-tree", "-r", "-z", "--name-only", rev, "--", folder])
+		.split("\0")
 		.filter(path => pattern.test(path))
 }
 

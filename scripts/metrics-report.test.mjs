@@ -472,6 +472,12 @@ describe("countFindings", () => {
 			"**Finding 1.** No state.",
 			"**Finding 1 (closed).** Unknown state.",
 			"**finding 1 (open).** Wrong case.",
+			"- **Finding 1 (open).** In a list.",
+			"### Finding 1 (open)",
+			"  **Finding 1 (open).** Indented.",
+			"**Finding #1 (open).** Number sign.",
+			"**Finding 1a (open).** Letter.",
+			"**Findings 1 (open).** Plural.",
 		]) {
 			assert.throws(
 				() => countFindings({ "docs/specs/a.md": `**Finding 9 (open).** Fine.\n${heading}\n` }),
@@ -479,6 +485,17 @@ describe("countFindings", () => {
 				heading
 			)
 		}
+	})
+
+	it("ignores text that only mentions a finding or a number", () => {
+		const text = [
+			"finding 1 is mentioned at the start of a wrapped line",
+			"- See finding 1.",
+			"## 1. A section",
+			"**2026-12-23** a date",
+			"**3 of 5 paths** fail",
+		].join("\n")
+		assert.equal(countFindings({ "docs/specs/a.md": text }).open, 0)
 	})
 
 	it("can read every finding on this repository's spec pages", () => {
@@ -537,6 +554,13 @@ describe("treeMetricsAt", () => {
 	}
 
 	before(() => {
+		// A hook in a linked worktree sets GIT_DIR, which would send these commits
+		// to the real repository.
+		for (const name of execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" })
+			.split("\n")
+			.filter(Boolean)) {
+			delete process.env[name]
+		}
 		git("init", "-q")
 		commit({ "apps/mobile/package.json": "{}", "apps/mobile/lib/a.dart": "// one\nx\n" })
 		commit({
@@ -586,6 +610,11 @@ describe("treeMetricsAt", () => {
 		assert.equal(untagged, 0)
 	})
 
+	it("reads pages whose names are not ASCII", () => {
+		commit({ "docs/specs/señal.md": "**Finding 1 (open).** One.\n" })
+		assert.equal(treeMetricsAt("HEAD", "test").findings?.open, 2)
+	})
+
 	it("keeps the other metrics when one cannot be read", () => {
 		commit({
 			"docs/specs/a.md": "**1. No marker.**\n",
@@ -596,7 +625,7 @@ describe("treeMetricsAt", () => {
 		assert.equal(metrics.untagged, 2)
 
 		const before = treeMetricsAt("HEAD~1", "test")
-		assert.equal(before.findings?.open, 1)
+		assert.equal(before.findings?.open, 2)
 		assert.equal(before.untagged, 1)
 	})
 })
@@ -653,7 +682,9 @@ describe("renderReport tree metrics", () => {
 	})
 
 	it("notes the new comment definition through its first monthly report only", () => {
-		assert.match(renderReport([month], january), /Definition change.*generated files/)
+		for (const day of [january, new Date("2027-01-31T23:59:59Z")]) {
+			assert.match(renderReport([month], day), /Definition change.*generated files/)
+		}
 		assert.doesNotMatch(
 			renderReport([month], new Date("2027-02-01T03:00:00Z")),
 			/Definition change/
