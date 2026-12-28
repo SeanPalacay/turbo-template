@@ -55,7 +55,8 @@ is a test name.
 Not drawn because no code does it:
 
 - **Sign-out or sign-in in another tab** does not clear or re-check this tab's queue. The server refuses
-  what it then sends (T15).
+  what it then sends (T15). The open tab also keeps saving its user's list to disk,
+  in that user's own bucket.
 - **Session expiry** does not purge. The replay fails with 401 and shows a banner.
 - **A request already in flight** at sign-out is not cancelled by clearing the cache.
 
@@ -74,13 +75,13 @@ the backend refuses one that is not the session user's with `IDENTITY_MISMATCH`.
 The client drops it without a retry or a banner, reads the list again, and
 renders the page again as the current user. The stamp is the user this tab's
 page was rendered for, so another tab signing in or out does not change it. A
-check in the browser is not enough: `belongsToCurrentIdentity` reads
-`localStorage`, which sign-in does not write, so after an expired session it can
-still name the previous user.
+check in the browser is not enough: it knows who the page was rendered for, or
+before that the last user stored in this browser, but not whose cookie the
+request will carry.
 
-Two limits. Someone who types a todo into a page still open as the previous user
-loses that one write without a message; the page is theirs from then on. And a
-tab still running code from before the fix sends no stamp until it reloads.
+Two limits. Someone who changes todos on a page still open as the previous user
+loses, without a message, what they change until the page has rendered again.
+That is normally one write. And a tab still running code from before the fix sends no stamp until it reloads.
 
 Chrome writes its own console line for every 4xx response, this one included. A
 page cannot prevent that. The app logs nothing.
