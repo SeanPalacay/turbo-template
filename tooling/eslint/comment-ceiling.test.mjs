@@ -29,7 +29,11 @@ void describe("the comment ceiling", () => {
 	})
 
 	void it("has one number for each workspace", () => {
-		assert.deepEqual(Object.keys(ceiling).sort(), Object.keys(counts).sort())
+		assert.deepEqual(
+			Object.keys(ceiling).sort(),
+			Object.keys(counts).sort(),
+			`Give a new workspace a number in ${FILE}, or run \`pnpm comments:prune\` after deleting one. See tooling/eslint/README.md#comment-ceiling.`
+		)
 	})
 })
 
@@ -101,11 +105,14 @@ void describe("a raised number", () => {
 		assert.equal(isRaiseApproved({ body: null, labels: [{ name: "agent" }] }), false)
 		assert.equal(isRaiseApproved({ body: checked, labels: [] }), true)
 		assert.equal(isRaiseApproved({ body: null, labels: label }), true)
-		const box = "- [x] Raises comment-ceiling.json"
+		const box = /^- \[x\].*comment-ceiling.*$/m.exec(checked)?.[0] ?? ""
 		assert.equal(isRaiseApproved({ body: box, labels: [] }), true)
 		assert.equal(isRaiseApproved({ body: `<!--\n${box}\n-->`, labels: [] }), false)
 		assert.equal(isRaiseApproved({ body: `<!--\n${box}`, labels: [] }), false)
-		assert.equal(isRaiseApproved({ body: "- [x] Something else", labels: [] }), false)
+		assert.equal(
+			isRaiseApproved({ body: "- [x] Ran comment-ceiling.test.mjs, no number raised", labels: [] }),
+			false
+		)
 	})
 })
 
@@ -122,11 +129,15 @@ void describe("the commands, in a repository of their own", () => {
 	}
 
 	const git = (/** @type {string[]} */ ...args) =>
-		execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.local", ...args], {
-			cwd: repo,
-			env,
-			stdio: "pipe",
-		})
+		execFileSync(
+			"git",
+			["-c", "user.name=t", "-c", "user.email=t@t.local", "-c", "commit.gpgsign=false", ...args],
+			{
+				cwd: repo,
+				env,
+				stdio: "pipe",
+			}
+		)
 	const write = (/** @type {string} */ file, /** @type {string} */ text) => {
 		mkdirSync(path.dirname(path.join(repo, file)), { recursive: true })
 		writeFileSync(path.join(repo, file), text)
@@ -144,10 +155,13 @@ void describe("the commands, in a repository of their own", () => {
 		})
 		return { status, output: stdout + stderr }
 	}
-	const pullRequest = (/** @type {string[]} */ ...labels) =>
+	const pullRequest = (
+		/** @type {string | null} */ body = null,
+		/** @type {string[]} */ ...labels
+	) =>
 		writeFileSync(
 			event,
-			JSON.stringify({ pull_request: { body: null, labels: labels.map(name => ({ name })) } })
+			JSON.stringify({ pull_request: { body, labels: labels.map(name => ({ name })) } })
 		)
 
 	before(() => {
@@ -184,8 +198,45 @@ void describe("the commands, in a repository of their own", () => {
 		assert.match(refused.output, /apps\/a: 5 to 6/)
 		assert.match(refused.output, /`comment-ceiling` label/)
 
-		pullRequest("comment-ceiling")
+		pullRequest(null, "comment-ceiling")
 		assert.equal(cli("check-raise").status, 0)
+	})
+
+	void it("check-raise accepts the checked box", () => {
+		commit({ [FILE]: '{ "apps/a": 6 }\n' })
+		pullRequest(read(".github/pull_request_template.md").replaceAll("- [ ]", "- [x]"))
+		assert.equal(cli("check-raise").status, 0)
+	})
+
+	void it("counts every source file type and comment form, and no generated file", () => {
+		commit({ "packages/b/package.json": "{}", "packages/b/z.md": "// not source\n" })
+		const count = () => linesPerWorkspace(COMMENT_LINE, { cwd: repo })["packages/b"]
+		assert.equal(count(), 0)
+		for (const ext of ["ts", "tsx", "js", "mjs", "cjs", "dart"]) {
+			const before = count() ?? 0
+			commit({ [`packages/b/src/a.${ext}`]: "/*\n * two\n */\n\t// four\nx\n" })
+			assert.equal(count(), before + 4, ext)
+		}
+		const before = count()
+		commit(
+			Object.fromEntries(
+				["a.freezed.dart", "a.g.dart", "a.gr.dart", "a.mocks.dart", "dist/a.js", ".next/a.js"].map(
+					file => [`packages/b/${file}`, "// generated\n"]
+				)
+			)
+		)
+		assert.equal(count(), before)
+	})
+
+	void it("counts the same when git is set to color its output", () => {
+		git("config", "color.ui", "always")
+		try {
+			assert.equal(linesPerWorkspace(COMMENT_LINE, { cwd: repo })["apps/a"], 1)
+			assert.equal(cli("prune").status, 0)
+			assert.equal(readFileSync(path.join(repo, FILE), "utf8"), '{\n\t"apps/a": 1\n}\n')
+		} finally {
+			git("config", "--unset", "color.ui")
+		}
 	})
 
 	void it("check-raise accepts a lower number and the pull request that adds the file", () => {
@@ -208,5 +259,16 @@ void describe("the commands, in a repository of their own", () => {
 
 	void it("an unknown command fails", () => {
 		assert.equal(cli("raise").status, 1)
+	})
+})
+
+void describe("the comment ceiling workflow", () => {
+	void it("runs again when the label or the description changes, and can see the base", () => {
+		const workflow = read(".github/workflows/comment-ceiling.yml")
+		for (const type of ["opened", "synchronize", "edited", "labeled", "unlabeled"]) {
+			assert.match(workflow, new RegExp(`types: \\[.*\\b${type}\\b.*\\]`), type)
+		}
+		assert.match(workflow, /fetch-depth: 2/)
+		assert.match(workflow, /run: node tooling\/eslint\/comment-ceiling\.mjs check-raise/)
 	})
 })

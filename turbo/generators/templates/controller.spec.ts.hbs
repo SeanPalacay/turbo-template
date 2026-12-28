@@ -10,7 +10,6 @@ import { {{pascal}}Service } from "./{{kebab}}.service"
 
 jest.mock("@orpc/nest", () => ({ Implement: () => () => undefined }))
 
-// ESM-only in unit Jest; the controller only needs the parameter decorator.
 jest.mock("@thallesp/nestjs-better-auth", () => ({ Session: () => () => undefined }))
 
 jest.mock("@orpc/server", () => ({

@@ -164,6 +164,12 @@ void describe("planModule", () => {
 		assert.match(schemaEdits.join("\n"), /widgetNotes,/)
 	})
 
+	void it("writes no comments, so a new module fits under the comment ceiling", () => {
+		const comment = /^\s*(\/\/|\/\*|\*)/m
+		for (const file of plan.files) assert.doesNotMatch(file.content, comment, file.path)
+		for (const edit of plan.edits) assert.doesNotMatch(edit.insert, comment, edit.path)
+	})
+
 	void it("leaves no template placeholder unfilled", () => {
 		for (const file of plan.files) assert.doesNotMatch(file.content, /\{\{|\}\}/, file.path)
 		for (const edit of plan.edits) assert.doesNotMatch(edit.insert, /\{\{|\}\}/, edit.path)

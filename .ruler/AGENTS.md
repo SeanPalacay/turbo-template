@@ -8,7 +8,7 @@ Workspaces: Next.js web (`apps/web`, port 3001), NestJS API (`apps/backend`, por
 - **Enforced** — Explicit `any`, unsafe flows, floating promises, and type imports: `tooling/eslint/type-safety.mjs` and `type-safety.test.mjs`.
 - **Enforced** — Kebab-case TS/TSX paths: `conventions/kebab-case-path` and `tooling/eslint/conventions.test.mjs`.
 - **Enforced** — Lint suppression descriptions and allowlist: `tooling/eslint/disable-comments.mjs` and `disable-comments.test.mjs`.
-- **Enforced** — Comment lines per workspace have a ceiling that only goes down: `tooling/eslint/comment-ceiling.json` and `comment-ceiling.test.mjs`. Allowed comments are listed in `tooling/eslint/README.md#comment-ceiling`.
+- **Enforced** — Comment lines per workspace stay under `tooling/eslint/comment-ceiling.json`: `comment-ceiling.test.mjs`, and `.github/workflows/comment-ceiling.yml` for a raised number. Allowed comments: `tooling/eslint/README.md#comment-ceiling`.
 - **Enforced** — Track deferred work in issues: `no-warning-comments` in `tooling/eslint/disable-comments.mjs`.
 - **Enforced** — Markdown locations are checked by `apps/web/features/tickets/repo-hygiene.test.ts`. Don't create Markdown files unless the task asks for one. Put explanations in the PR description instead.
 - **Enforced** — GitHub secret scanning push protection blocks supported credentials. Keep all real credentials out of commits.

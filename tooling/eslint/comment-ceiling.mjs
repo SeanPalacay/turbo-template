@@ -18,6 +18,8 @@ import { fileURLToPath } from "node:url"
 
 const FILE = "tooling/eslint/comment-ceiling.json"
 const LABEL = "comment-ceiling"
+/** The checked box of .github/pull_request_template.md, in lower case. */
+const APPROVAL = `- [x] this pull request raises a number in \`${FILE}\` on purpose`
 
 export const SOURCE = ["*.ts", "*.tsx", "*.js", "*.mjs", "*.cjs", "*.dart"].map(
 	ext => `:(glob)**/${ext}`
@@ -44,7 +46,7 @@ const git = (args, cwd) =>
  */
 export function gitGrep(args, cwd) {
 	try {
-		return git(["grep", ...args], cwd)
+		return git(["grep", "--no-color", ...args], cwd)
 			.split("\n")
 			.filter(Boolean)
 	} catch (error) {
@@ -71,7 +73,9 @@ export function linesPerWorkspace(pattern, { rev, cwd } = {}) {
 		workspaces.map(workspace => {
 			const specs = [...SOURCE.map(spec => spec.replace("**/", `${workspace}/**/`)), ...GENERATED]
 			const counts = gitGrep(["-c", "-E", pattern, ...(rev ? [rev] : []), "--", ...specs], cwd)
-			return [workspace, counts.reduce((sum, line) => sum + Number(line.split(":").at(-1)), 0)]
+			const count = counts.reduce((sum, line) => sum + Number(line.split(":").at(-1)), 0)
+			if (!Number.isInteger(count)) throw new Error(`could not count the lines of ${workspace}`)
+			return [workspace, count]
 		})
 	)
 }
@@ -121,7 +125,7 @@ export function raises(before, now) {
 export function isRaiseApproved({ body, labels }) {
 	if (labels.some(label => label.name === LABEL)) return true
 	const visible = (body ?? "").replace(/<!--.*?(-->|$)/gs, "")
-	return /^\s*[-*] \[x\] .*comment-ceiling/im.test(visible)
+	return visible.toLowerCase().includes(APPROVAL)
 }
 
 function prune() {

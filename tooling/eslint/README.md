@@ -87,7 +87,7 @@ or `XXX`, including JSDoc. Resolve the work in the change or track it in an issu
 
 `comment-ceiling.json` holds the most comment lines each workspace may have. A
 test fails when one goes over. Comments go stale and get copied, so growth needs
-a decision. Generated files don't count.
+a decision.
 
 A comment is allowed when it says something the code can't:
 
@@ -98,10 +98,20 @@ A comment is allowed when it says something the code can't:
 
 Remove any other comment, or put it in the pull request description.
 
-After removing comments, run `pnpm comments:prune` and commit the lower numbers.
-No command raises one. To raise a number, edit the file by hand, then add the
+**What counts:** lines that start with `//`, `/*` or `*` in tracked `.ts`, `.tsx`,
+`.js`, `.mjs`, `.cjs` and `.dart` files, as in the metrics report. Generated files
+don't count, and neither does a comment after code on the same line.
+
+**Lowering:** after removing comments, stage your changes, run
+`pnpm comments:prune` and commit the lower numbers.
+
+**Raising:** no command does this. Edit the file by hand, then add the
 `comment-ceiling` label or check the box in the pull request description, and say
-why. A new workspace starts at 0, so its first number is a raise too.
+why. The **Comment ceiling** workflow fails otherwise. A new workspace has no
+number yet, so any first number above 0 is a raise too.
+
+**If `dev` itself is over:** two pull requests can each fit and still go over
+together. Remove comments in a follow-up, or raise the number as above.
 
 ## Using the presets in your project
 
@@ -131,7 +141,8 @@ import { appConfig, restrictEnvAccess } from "@quanby-it-solutions/eslint-config
 
 A project created from the template has its own copies. To switch:
 
-1. Delete `tooling/eslint`, `tooling/prettier` and `tooling/typescript`.
+1. Delete `tooling/eslint`, `tooling/prettier` and `tooling/typescript`. Also
+   delete `.github/workflows/comment-ceiling.yml`, which runs a script from there.
 2. Replace each `"@repo/eslint-config": "workspace:*"` (and the other two) with
    `"@quanby-it-solutions/eslint-config": "^1.0.0"`, and rename the imports,
    `extends` and `"prettier"` fields to match.
