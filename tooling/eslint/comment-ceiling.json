@@ -1,7 +1,7 @@
 {
 	"apps/backend": 2554,
 	"apps/mobile": 1365,
-	"apps/web": 1864,
+	"apps/web": 1863,
 	"packages/auth": 357,
 	"packages/contracts": 370,
 	"packages/db": 233,
