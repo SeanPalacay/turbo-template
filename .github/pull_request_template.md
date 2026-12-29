@@ -14,6 +14,15 @@
 Not yet run.
 <!-- evidence:end -->
 
+## Skills
+
+Skills loaded:
+
+<!--
+The skills from .ruler/skills/ that were loaded for this work, by name, or
+"none". `pnpm skills:usage` counts them, and a skill nobody uses is removed.
+-->
+
 ## Agent PR?
 
 <!--
