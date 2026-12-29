@@ -131,3 +131,4 @@ export const getQueryClient = () => {
 	clientQueryClientSingleton ??= createQueryClient()
 	return clientQueryClientSingleton
 }
+

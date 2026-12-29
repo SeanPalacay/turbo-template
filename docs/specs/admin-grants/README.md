@@ -105,3 +105,4 @@ changes nothing).
 
 Also observed while reading the code: removing the Admin role needs
 `users:manage` but not Admin, so a non-Admin can remove Admin from others.
+
