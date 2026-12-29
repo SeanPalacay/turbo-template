@@ -290,6 +290,19 @@ void main() {
     });
   });
 
+  test('a sign-out the server never got still clears the device', () async {
+    final dio = Dio()..httpClientAdapter = _UnreachableAdapter();
+
+    await expectLater(
+      AuthRepository(dio, storage, jar).signOut(),
+      throwsA(isA<DioException>()),
+    );
+
+    expect(await cookiesOnDisk(), isNot(contains('SESSIONVALUE123')));
+    expect(storage.deleteSessionTokenCalls, 1);
+    expect(storage.deleteCookieCalls, 1);
+  });
+
   group('refusals are classified so the dialog can explain them', () {
     Future<DeleteAccountFailure> failureFor({
       required int statusCode,
