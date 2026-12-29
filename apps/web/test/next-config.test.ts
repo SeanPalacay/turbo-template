@@ -84,6 +84,8 @@ describe("next.config", () => {
 
 	it("keeps trailing slashes only while the PostHog proxy is on", async () => {
 		expect((await load()).config.skipTrailingSlashRedirect).toBeUndefined()
+		const flagOnly = await load({ NEXT_PUBLIC_POSTHOG_ENABLED: "true" })
+		expect(flagOnly.config.skipTrailingSlashRedirect).toBeUndefined()
 		const on = await load({ NEXT_PUBLIC_POSTHOG_ENABLED: "true", NEXT_PUBLIC_POSTHOG_TOKEN: "phc" })
 		expect(on.config.skipTrailingSlashRedirect).toBe(true)
 	})
@@ -115,6 +117,11 @@ describe("page headers", () => {
 		expect((await headersWith()).get("X-Frame-Options")).toBe("DENY")
 	})
 
+	it("keep the browser from guessing types and the page from moving its base URL", async () => {
+		expect((await headersWith()).get("X-Content-Type-Options")).toBe("nosniff")
+		expect(await directive("base-uri")).toBe("base-uri 'self'")
+	})
+
 	it("promise HTTPS only when asked to", async () => {
 		expect((await headersWith()).has("Strict-Transport-Security")).toBe(false)
 		expect((await headersWith({ ENABLE_HSTS: "true" })).has("Strict-Transport-Security")).toBe(true)
@@ -125,6 +132,7 @@ describe("the source-map notice", () => {
 	it("prints once per build when nothing is uploaded", async () => {
 		await load({}, PHASE_PRODUCTION_BUILD)
 		expect(info).toHaveBeenCalledOnce()
+		expect(process.env.SENTRY_UPLOAD_NOTICE_PRINTED).toBe("1")
 		await load({ SENTRY_UPLOAD_NOTICE_PRINTED: "1" }, PHASE_PRODUCTION_BUILD)
 		expect(info).toHaveBeenCalledOnce()
 	})

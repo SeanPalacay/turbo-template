@@ -219,5 +219,6 @@ describe("scrubSentryEvent", () => {
 		const cyclic: Record<string, unknown> = {}
 		cyclic.self = cyclic
 		expect(scrubSentryEvent({ type: undefined, extra: cyclic }).extra).toBeDefined()
+		expect(scrubSentryBreadcrumb({ data: cyclic }).data).toBeDefined()
 	})
 })

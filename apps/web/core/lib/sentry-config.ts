@@ -99,7 +99,7 @@ const urlKeys = new Set(["url", "href", "link", "location", "referrer", "to", "f
 // `state` and `code` are credentials only as query parameters, so field names miss them.
 const BREADCRUMB_QUERY_KEYS = ["query", "query_string", "params", "http.query"] as const
 
-// A payload can contain itself, and would overflow the stack in `beforeSend`.
+// `beforeBreadcrumb` gets raw data. Without a bound, a cyclic object would overflow the stack.
 const MAX_SCRUB_DEPTH = 4
 
 function scrubValue(value: unknown, depth: number): unknown {

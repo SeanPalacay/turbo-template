@@ -46,7 +46,7 @@ export const env = createEnv({
 		NEXT_PUBLIC_SENTRY_ENABLED: optionalBooleanFromEnv,
 		NEXT_PUBLIC_SENTRY_DSN: z.string().optional(),
 		NEXT_PUBLIC_SENTRY_ENVIRONMENT: z.string().optional(),
-		// Sentry drops every trace when the rate is outside 0 to 1.
+		// Sentry drops the traces it samples itself when the rate is outside 0 to 1.
 		NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE: optionalRateFromEnv,
 
 		NEXT_PUBLIC_POSTHOG_ENABLED: optionalBooleanFromEnv,

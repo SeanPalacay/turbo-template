@@ -18,7 +18,7 @@ class AuthRepository {
   final SecureStorageService _storage;
   final PersistCookieJar _cookieJar;
 
-  // Release builds keep `log()`, and `adb logcat` shows it. Never pass a response body.
+  // A response body holds the session token. Never pass one, even in debug builds.
   void _logDebug(String message) {
     if (kDebugMode) {
       developer.log(message, name: 'AuthRepository');

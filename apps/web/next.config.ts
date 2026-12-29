@@ -71,7 +71,7 @@ const config: NextConfig = {
 			"style-src 'self' 'unsafe-inline'",
 			"img-src 'self' data: blob:",
 			"font-src 'self' data:",
-			// The origin only: a CSP source with a path matches that exact path and nothing below it.
+			// The origin only: a CSP path without a trailing slash matches nothing below it.
 			`connect-src 'self' ${apiOrigin}${isDev ? " ws: wss:" : ""}`.trim(),
 			"worker-src 'self' blob:",
 			"manifest-src 'self'",
