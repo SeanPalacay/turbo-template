@@ -1,14 +1,13 @@
 name: Spec model
 
-# Runs the TLA+ model of Admin grants. check.sh pins the tools it uses.
+# Runs the TLA+ model of Admin grants. It does not read the code, so a code
+# change cannot change the result: spec-drift.yml covers that. check.sh pins the
+# tools it uses.
 on:
   pull_request:
     branches: [dev]
     paths:
       - docs/specs/admin-grants/**
-      - apps/backend/src/common/rbac/rbac.service.ts
-      - packages/auth/src/account-deletion.ts
-      - packages/auth/src/config.ts
       - .github/workflows/spec-model.yml
 
 concurrency:

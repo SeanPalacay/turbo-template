@@ -38,6 +38,16 @@ describe("front matter", () => {
 		])
 	})
 
+	test("may hold comments, blank lines, quotes and no indent", () => {
+		const text =
+			'---\nmodels: # code\n- a.ts\n\n  # client\n  - "b.ts"\n  - c.ts # note\nowner: x\n---\n'
+		assert.deepEqual(modeledFiles(text), ["a.ts", "b.ts", "c.ts"])
+	})
+
+	test("returns a line it can't read, so that the page fails", () => {
+		assert.deepEqual(modeledFiles("---\nmodels:\n  - a.ts\n  b.ts\n---\n"), ["a.ts", "b.ts"])
+	})
+
 	test("is read only at the top, and only with files in it", () => {
 		assert.deepEqual(modeledFiles("# T\n\n---\nmodels:\n  - a.ts\n---\n"), [])
 		assert.deepEqual(modeledFiles("---\nmodels:\n---\n"), [])
@@ -85,7 +95,15 @@ describe("page problems", () => {
 
 describe("test titles", () => {
 	test("come from unit, browser, API and Flutter tests", () => {
-		const files = ["a.spec.ts", "a.e2e-spec.ts", "a.test.ts", "a.test.tsx", "a_test.dart", "a.ts"]
+		const files = [
+			"a.test.mjs",
+			"a.spec.ts",
+			"a.e2e-spec.ts",
+			"a.test.ts",
+			"a.test.tsx",
+			"a_test.dart",
+			"a.ts",
+		]
 		assert.deepEqual(files.filter(isTestFile), files.slice(0, -1))
 	})
 
@@ -120,6 +138,59 @@ describe("test titles", () => {
 				].join("\n")
 			),
 			[]
+		)
+	})
+})
+
+describe("skipped tests", () => {
+	const never = {
+		"a skipped group": 'describe.skip("g", () => { it("dead", () => {}) })',
+		"a skipped browser group": 'test.describe.skip("g", () => { test("dead", () => {}) })',
+		"an x group": 'xdescribe("g", () => { it("dead", () => {}) })',
+		"an x test": 'xit("dead", () => {})',
+		"a skipped table": 'it.skip.each([1])("dead", () => {})',
+		"a skipped group table": 'describe.skip.each([1])("g", () => { it("dead", () => {}) })',
+		"a block comment": '/*\nit("dead", () => {})\n*/',
+		"a trailing comment": 'foo() // it("dead", () => {})',
+		"a group table": 'describe.each([1])("dead", () => {})',
+		"a bare skip inside": 'test("dead", () => { test.skip() })',
+		"a test in a string": 'const a = `it("dead", () => {})`',
+	}
+	for (const [name, source] of Object.entries(never)) {
+		test(`${name} has no title`, () => {
+			assert.deepEqual(testTitles(`${source}\nit("alive", () => {})`), ["alive"])
+		})
+	}
+
+	test("in Dart, by argument", () => {
+		const source = `
+			group('g', () { testWidgets('dead', (t) async {}); }, skip: true);
+			testWidgets('dead', (t) async {}, skip: true);
+			test('dead', () {}, skip: 'why',);
+			test('alive', () { expect('\${map['a']}', "it's"); });
+			test('sometimes', () {}, skip: !isMac);
+		`
+		assert.deepEqual(testTitles(source, true), ["alive", "sometimes"])
+	})
+
+	test("a skip with a condition still counts", () => {
+		assert.deepEqual(
+			testTitles(
+				'test("a", () => { test.skip(!env, "why") })\nit.skipIf(x)("b", () => {})\ndescribe.skipIf(x)("g", () => { it("c", () => {}) })'
+			),
+			["a", "b", "c"]
+		)
+	})
+
+	test("quotes and brackets in text, patterns and templates don't confuse it", () => {
+		assert.deepEqual(
+			testTitles(
+				[
+					"describe.skip('g', () => { it('dead', () => { f(<p>Don't )</p>, /[)'\"/]\\//, `${g(\")\")})`) }) })",
+					'it("alive", () => {})',
+				].join("\n")
+			),
+			["alive"]
 		)
 	})
 })
@@ -230,7 +301,9 @@ describe("the pages in docs/specs", () => {
 	const pages = Object.fromEntries(files.filter(isSpecPage).map(path => [path, read(path)]))
 
 	test("list code that exists and name tests that exist", () => {
-		const titles = new Set(files.filter(isTestFile).flatMap(path => testTitles(read(path))))
+		const titles = new Set(
+			files.filter(isTestFile).flatMap(path => testTitles(read(path), path.endsWith(".dart")))
+		)
 		assert.deepEqual(specProblems(pages, new Set(files), titles), [])
 	})
 
@@ -243,12 +316,10 @@ describe("the pages in docs/specs", () => {
 })
 
 describe("the workflows", () => {
-	test("the model runs for its folder and all the code it lists", () => {
+	test("the model runs when its folder or the workflow changes", () => {
 		const workflow = read(".github/workflows/spec-model.yml")
 		assert.match(workflow, /^ {6}- docs\/specs\/admin-grants\/\*\*$/m)
-		for (const file of modeledFiles(read("docs/specs/admin-grants/README.md"))) {
-			assert.ok(workflow.includes(`      - ${file}\n`), file)
-		}
+		assert.match(workflow, /^ {6}- \.github\/workflows\/spec-model\.yml$/m)
 		assert.match(workflow, /^ {4}timeout-minutes: 10$/m)
 		assert.match(workflow, /^ {8}run: docs\/specs\/admin-grants\/check\.sh$/m)
 		assert.doesNotMatch(workflow, /: write/)

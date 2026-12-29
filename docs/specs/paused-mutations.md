@@ -10,6 +10,7 @@ models:
   - apps/web/services/tanstack-query/provider.tsx
   - apps/web/services/tanstack-query/query-client.ts
   - packages/contracts/src/common/identity-stamp.ts
+  - packages/contracts/src/modules/v1/examples/todos/todos.contract.ts
 ---
 
 # Offline and paused todo writes
@@ -116,7 +117,7 @@ refused (T15).
 
 | Artifact | Decision | Reason |
 |---|---|---|
-| TLA+ model | Run `check.sh` in CI when the model or the code it describes changes. | It checks a design and cannot see a code change. A concurrency test guards the code. |
+| TLA+ model | Run `check.sh` in CI when the model changes. | It checks a design and cannot see a code change. A concurrency test guards the code. |
 | Statechart and table | Check the table in `pnpm test`. | Every transition names a test, and a renamed test must not leave a dead name here. |
 | Front matter | Each page lists the code it describes. | A pull request that changes the code but not the page gets a comment. It does not fail. |
 | Diagram format | Plain Mermaid. No XState, no pstack. | Renders on GitHub with no dependency. XState would mean restating logic that TanStack Query owns. pstack's statechart skill starts from a TLA+ or Lean model, and this flow has none. |

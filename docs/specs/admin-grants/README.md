@@ -1,5 +1,6 @@
 ---
 models:
+  - apps/backend/src/common/rbac/rbac.module.ts
   - apps/backend/src/common/rbac/rbac.service.ts
   - packages/auth/src/account-deletion.ts
   - packages/auth/src/config.ts
@@ -18,11 +19,12 @@ docs/specs/admin-grants/check.sh
 ```
 
 It needs Docker. It downloads TLC 1.8.0 and compares every configuration with the
-result expected below. CI runs it when this folder or the code it describes changes
+result expected below. CI runs it when this folder changes
 (`.github/workflows/spec-model.yml`).
 
-The TLA+ project rebuilds its 1.8.0 release now and then, so the pinned checksum
-can stop matching. Then copy the new checksum from the
+The TLA+ project replaces the file of its 1.8.0 release with every change it merges,
+often several times a month, so expect the pinned checksum to stop matching. Then
+copy the new one from the
 [release page](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) into
 `check.sh` and run it again. The results must stay the same.
 
