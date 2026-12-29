@@ -1,3 +1,10 @@
+---
+models:
+  - apps/backend/src/common/rbac/rbac.service.ts
+  - packages/auth/src/account-deletion.ts
+  - packages/auth/src/config.ts
+---
+
 # Admin grant and removal model
 
 `AdminGrants.tla` models concurrent requests that grant or remove the Admin role,
@@ -7,8 +14,17 @@ or delete the caller's own account, on PostgreSQL at READ COMMITTED. The
 read the TypeScript, so a code change does not change the result.
 
 ```bash
-TLA2TOOLS=/path/to/tla2tools.jar docs/specs/admin-grants/check.sh
+docs/specs/admin-grants/check.sh
 ```
+
+It needs Docker. It downloads TLC 1.8.0 and compares every configuration with the
+result expected below. CI runs it when this folder or the code it describes changes
+(`.github/workflows/spec-model.yml`).
+
+The TLA+ project rebuilds its 1.8.0 release now and then, so the pinned checksum
+can stop matching. Then copy the new checksum from the
+[release page](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) into
+`check.sh` and run it again. The results must stay the same.
 
 ## Invariants
 

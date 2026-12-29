@@ -11,6 +11,7 @@ Workspaces: Next.js web (`apps/web`, port 3001), NestJS API (`apps/backend`, por
 - **Enforced** — Comment lines per workspace stay under `tooling/eslint/comment-ceiling.json`: `comment-ceiling.test.mjs`, and `.github/workflows/comment-ceiling.yml` for a raised number. Allowed comments: `tooling/eslint/README.md#comment-ceiling`.
 - **Enforced** — Track deferred work in issues: `no-warning-comments` in `tooling/eslint/disable-comments.mjs`.
 - **Enforced** — Markdown locations are checked by `apps/web/features/tickets/repo-hygiene.test.ts`. Don't create Markdown files unless the task asks for one. Put explanations in the PR description instead.
+- **Enforced** — Pages under `docs/specs/` list the code they describe, and their tables name tests that exist: `scripts/specs.test.mjs`. Update the page when that code changes; `.github/workflows/spec-drift.yml` comments when you don't.
 - **Enforced** — GitHub secret scanning push protection blocks supported credentials. Keep all real credentials out of commits.
 - **Not enforceable** — Edit sources under `.ruler/` and run `pnpm ruler:apply`. Generated files are ignored and source ownership needs context.
 - **Not enforceable** — Use pnpm and target scripts with `pnpm -F @repo/<name> <script>`. Translating upstream examples needs context. See [vendored skill overrides](.ruler/OVERRIDES.md).
