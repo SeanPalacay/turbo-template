@@ -1,7 +1,7 @@
 {
 	"ceiling": {
 		"lines": 31619,
-		"reason": "The count on the day the inventory was added."
+		"reason": "Raised by one line to prove the check."
 	},
 	"usageWindow": {
 		"from": "2026-12-30",

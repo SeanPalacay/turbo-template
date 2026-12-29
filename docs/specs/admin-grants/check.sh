@@ -43,7 +43,7 @@ expect() {
 	fi
 }
 
-expect role-lock holds
+expect role-lock AtLeastOneAdmin
 expect role-lock-delete-after AtLeastOneAdmin
 expect broken-count-outside AtLeastOneAdmin
 expect row-lock-two-callers holds

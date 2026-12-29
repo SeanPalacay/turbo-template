@@ -206,3 +206,4 @@ interface HydrateClientProps {
 export function HydrateClient({ children, client }: HydrateClientProps) {
 	return <HydrationBoundary state={dehydrate(client)}>{children}</HydrationBoundary>
 }
+
