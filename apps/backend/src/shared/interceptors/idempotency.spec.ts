@@ -10,7 +10,7 @@
  */
 
 import { and, eq, lt } from "drizzle-orm"
-import { of } from "rxjs"
+import { firstValueFrom, of } from "rxjs"
 
 import { idempotencyKeys, users } from "@repo/db/schema"
 
@@ -254,6 +254,23 @@ describe("replay window", () => {
 
 		expect(replay.result).toEqual({ generation: 2 })
 		expect(replay.calls.count).toBe(1)
+	})
+
+	itDb("stores nothing when the handler fails, so a retry runs it again", async () => {
+		const { "~orpc": route } = countingHandler(null).procedure
+		const failing = {
+			"~orpc": { ...route, handler: () => Promise.reject(new Error("refused")) },
+		}
+		const observable = await interceptor.intercept(contextFor(USER_A, "failed-key-001"), {
+			handle: () => of(failing),
+		})
+		const emitted = (await firstValueFrom(observable)) as typeof failing
+		await expect(emitted["~orpc"].handler()).rejects.toThrow("refused")
+
+		const retry = await run(USER_A, "failed-key-001", { n: 2 })
+
+		expect(retry.result).toEqual({ n: 2 })
+		expect(retry.calls.count).toBe(1)
 	})
 
 	itDb("bypasses entirely when no key is sent", async () => {
