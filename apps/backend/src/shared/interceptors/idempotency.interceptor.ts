@@ -35,11 +35,6 @@ function isOrpcProcedure(value: unknown): value is OrpcProcedure {
 	)
 }
 
-// The lock runs on `lockDb`: the handler takes a connection from `db`, and one pool for both
-// can fill up with requests that wait for each other.
-//
-// The handler commits on its own connection. If storing the response fails after that, a retry
-// runs it again, so work that must never repeat needs its own record.
 @Injectable()
 export class IdempotencyInterceptor implements NestInterceptor {
 	async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {

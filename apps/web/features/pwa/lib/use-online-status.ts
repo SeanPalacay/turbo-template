@@ -6,7 +6,6 @@ import { useSubscription } from "@/core/hooks/use-subscription"
 import { repeatEvery, withTimeout } from "@/core/lib/timing/timing"
 import { env } from "@/env"
 
-// The page CSP allows the API origin only when this raw variable is set. `env` has a default.
 function isApiOriginConfigured(): boolean {
 	// eslint-disable-next-line no-restricted-properties -- must match the CSP's raw env check
 	const raw = process.env.NEXT_PUBLIC_API_BASE_URL

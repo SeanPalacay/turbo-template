@@ -69,7 +69,7 @@ export const authEnv = createEnv({
  */
 export const AUTH_BASE_PATH = "/auth"
 
-// Better Auth warns at init without a base URL. A trusted host keeps the request's own origin.
+// Better Auth warns at init without a base URL.
 function resolveAuthBaseURL(): string | { allowedHosts: string[]; fallback?: string } {
 	const configured = process.env.BETTER_AUTH_URL
 	if (configured) return configured
