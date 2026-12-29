@@ -22,6 +22,7 @@ describe("instruction tags", () => {
 			"- Untagged item.",
 			"  - Nested item.",
 			"1. Numbered item.",
+			"2) Another one.",
 			"",
 			"Untagged paragraph",
 			"in two lines.",
@@ -33,9 +34,13 @@ describe("instruction tags", () => {
 			"",
 			"| Column | - not a list |",
 			"",
+			"````md",
 			"```bash",
 			"- not an instruction",
 			"```",
+			"- still not one",
+			"````",
+			"Workspaces: never push.",
 		].join("\n")
 		assert.deepEqual(
 			untagged(text).map(({ line, text }) => `${line}: ${text}`),
@@ -43,11 +48,17 @@ describe("instruction tags", () => {
 				"7: - Untagged item.",
 				"8: - Nested item.",
 				"9: 1. Numbered item.",
-				"11: Untagged paragraph in two lines.",
-				"16: - **Not enforceable** Without a dash.",
-				"17: - **`skill`**: a label is not a tag.",
+				"10: 2) Another one.",
+				"12: Untagged paragraph in two lines.",
+				"17: - **Not enforceable** Without a dash.",
+				"18: - **`skill`**: a label is not a tag.",
+				"28: Workspaces: never push.",
 			]
 		)
+	})
+
+	it("refuses a code block that is never closed, which would hide the rest", () => {
+		assert.throws(() => untagged("```\n- hidden"), /never closed/)
 	})
 
 	it("every instruction in .ruler/*.md starts with a tag", () => {
@@ -75,15 +86,18 @@ describe("instruction tags", () => {
 		}
 	})
 
-	it("an Enforced instruction in the overrides names a check that exists", () => {
-		const { text } = rules.find(({ file }) => file === "OVERRIDES.md")
-		const enforced = instructions(text).filter(({ text }) => /^[-*+] \*\*Enforced\*\*/.test(text))
-		assert.ok(enforced.length > 0)
-		for (const { line, text } of enforced) {
-			const checks = [...text.matchAll(/`([\w.-]+(?:\/[\w.-]+)+\.(?:mjs|ts|dart|json))`/g)]
-			assert.ok(checks.length > 0, `.ruler/OVERRIDES.md:${line} names no check`)
-			for (const [, path] of checks)
-				assert.ok(existsSync(new URL(path, root)), `${path} is missing`)
+	it("an Enforced instruction names a check that exists", () => {
+		for (const { file, text } of rules) {
+			const enforced = instructions(text).filter(({ text }) => /\*\*Enforced\*\*/.test(text))
+			for (const { line, text } of enforced) {
+				const checks = [
+					...text.matchAll(/`([\w.-]+(?:\/[\w.-]+)+\.(?:mjs|ts|dart|json|yml|yaml))`/g),
+				]
+				if (file === "OVERRIDES.md") assert.ok(checks.length > 0, `${file}:${line} names no check`)
+				for (const [, path] of checks) {
+					assert.ok(existsSync(new URL(path, root)), `.ruler/${file}:${line}: ${path} is missing`)
+				}
+			}
 		}
 	})
 })

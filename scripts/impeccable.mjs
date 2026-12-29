@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process"
+import { spawn } from "node:child_process"
 import { realpathSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
@@ -72,17 +72,25 @@ function main() {
 	const reason = refusal(args, process.env)
 	if (reason) {
 		process.stderr.write(`${reason}\n`)
-		return 1
+		process.exitCode = 1
+		return
 	}
-	const { error, status } = spawnSync("sh", [LAUNCHER, ...args], {
+	const child = spawn("sh", [LAUNCHER, ...args], {
 		cwd: fileURLToPath(new URL("..", import.meta.url)),
 		stdio: "inherit",
 		env: { ...process.env, IMPECCABLE_OFFLINE: "1", IMPECCABLE_SELF: "scripts/impeccable.mjs" },
 	})
-	if (error) process.stderr.write(`Could not start ${LAUNCHER}: ${error.message}\n`)
-	return status ?? 1
+	for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"])) {
+		process.on(signal, () => child.kill(signal))
+	}
+	child.on("error", error => {
+		process.stderr.write(`Could not start ${LAUNCHER}: ${error.message}\n`)
+		process.exitCode = 1
+	})
+	child.on("exit", (status, signal) => {
+		if (signal) process.stderr.write(`impeccable was stopped by ${signal}\n`)
+		process.exitCode = status ?? 1
+	})
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	process.exitCode = main()
-}
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main()

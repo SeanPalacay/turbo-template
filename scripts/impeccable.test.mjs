@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
+import { once } from "node:events"
 import {
 	chmodSync,
 	mkdtempSync,
@@ -121,6 +122,21 @@ describe("the wrapper", { skip: process.platform === "win32" }, () => {
 			"it's $HOME",
 		])
 		assert.equal(status, 3)
+	})
+
+	it("stops the engine when it is stopped itself", async () => {
+		const slow = join(directory, "slow")
+		writeFileSync(slow, '#!/bin/sh\necho "$$"\nexec sleep 30\n')
+		chmodSync(slow, 0o755)
+		const wrapper = spawn(process.execPath, [join(root, "scripts/impeccable.mjs"), "detect"], {
+			env: { PATH: process.env.PATH, IMPECCABLE_BIN: slow },
+			stdio: ["ignore", "pipe", "ignore"],
+		})
+		const [output] = await once(wrapper.stdout, "data")
+		wrapper.kill("SIGTERM")
+		const [status] = await once(wrapper, "exit")
+		assert.equal(status, 1)
+		assert.throws(() => process.kill(Number(String(output)), 0), /ESRCH/)
 	})
 
 	it("never starts the engine for a refused command", () => {

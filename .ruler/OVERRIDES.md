@@ -23,11 +23,11 @@
 
 ### `impeccable`
 
-- **Enforced** — Run it with `node scripts/impeccable.mjs <command>`, never with the launcher its pages name. `scripts/impeccable.mjs` runs from the repository root, stays offline, and refuses `install`, `update`, `link`, `hooks on`, `live`, `generate`, `overdrive` and signing in. In Claude Code, `scripts/agent-guard.mjs` also refuses the launcher itself.
+- **Enforced** — Run it with `node scripts/impeccable.mjs <command>`, never with the launcher its pages name. `scripts/impeccable.mjs` runs from the repository root, stays offline, and refuses `install`, `update`, `link`, `hooks on`, `live`, `generate`, `overdrive` and signing in. In a Claude Code session started in the root, `scripts/agent-guard.mjs` also refuses the launcher itself.
 - **Enforced** — Telemetry, update checks and edit hooks are off in `.impeccable/config.json`: `scripts/vendored-skills.test.mjs`.
 - **Enforced** — `docs/PRODUCT.md` and `docs/DESIGN.md` can't go to the root: `apps/web/features/tickets/repo-hygiene.test.ts`.
 - **Not enforceable** — Create those two files only in a project built from this template, from facts a person confirmed. Otherwise continue from the code.
-- **Not enforceable** — Name the app: `context --target apps/web/app/<route>/page.tsx`. The right file depends on the task.
+- **Not enforceable** — Name the app, with a path from the root: `context --target apps/web/app/<route>/page.tsx`. The right file depends on the task.
 - **Not enforceable** — The first run downloads its engine. If that is not allowed, read the context files directly, and say that the engine checks did not run.
 - **Not enforceable** — Follow the `generate` and `overdrive` pages only when the user asks for them. Reading a page can't be blocked.
 
@@ -40,8 +40,8 @@
 
 ### Other design skills
 
-- **Enforced** — Claude Code asks a person before `playwright-cli attach`, which controls a browser that is already open: `scripts/agent-guard.mjs`. With another agent, ask first.
-- **Not enforceable** — `playwright-cli`: write `pnpm -s -F @repo/e2e-web exec playwright-cli`. Don't install it globally, or save a signed-in state outside `.artifacts/`. What a saved state holds needs judgment.
+- **Enforced** — Claude Code asks a person before `playwright-cli attach` takes over an open browser, and refuses `state-save` outside `.artifacts/`: `scripts/agent-guard.mjs`. With another agent, do the same.
+- **Not enforceable** — `playwright-cli`: write `pnpm -s -F @repo/e2e-web exec playwright-cli`. Don't install it globally. A global install leaves nothing in the repository to check.
 - **Not enforceable** — `vercel-composition-patterns`: keep direct imports and existing component boundaries. React Compiler is on. Boundaries depend on the component.
 - **Not enforceable** — `frontend-design`: use it for a new concept, never to restyle an existing brand. Which of the two it is needs judgment.
 
@@ -54,10 +54,10 @@
 - **Enforced** — Only `apps/web/core/motion/` imports GSAP. ScrollSmoother, `scrollerProxy`, `normalizeScroll`, GSDevTools, `markers` and stopping every ScrollTrigger are ruled out: `apps/web/test/gsap.test.ts`.
 - **Enforced** — Their samples that use `useEffect` don't apply to `features/` or `app/`: `tooling/eslint/effects.mjs`.
 - **Enforced** — Only the web app has the packages: `scripts/ruler-rules.test.mjs`.
-- **Not enforceable** — Don't run their `npm install`. Updating GSAP needs approval and the steps in `docs/motion-standards.md`.
-- **Not enforceable** — They recommend GSAP for any animation. Here CSS comes first; `creative-motion` says when GSAP is worth it.
+- **Not enforceable** — Don't run their `npm install`, which is right in other folders. Updating GSAP needs approval and the steps in `docs/motion-standards.md`.
+- **Not enforceable** — They recommend GSAP for any animation. Here CSS comes first; `creative-motion` says when GSAP is worth it, which depends on the scene.
 - **Not enforceable** — Stop only what the scene created. What a scene owns depends on its code.
-- **Not enforceable** — Skip links to `gsap-frameworks`. This is React only.
+- **Not enforceable** — Skip links to `gsap-frameworks`: this is React only, and following a link leaves no trace.
 
 ### Emil Kowalski's skills
 
@@ -67,7 +67,7 @@
 - **Not enforceable** — `find-animation-opportunities` only proposes. `remove-animations` edits code, so list what it would remove first, unless the user asked for the removal.
 - **Enforced** — Motion and Radix can't be installed: `scripts/ruler-rules.test.mjs`.
 - **Not enforceable** — Translate examples that use Motion, Radix, Vaul or a Tailwind config to CSS, `core/components/ui` and the tokens in `globals.css`. The translation depends on the example.
-- **Not enforceable** — `pick-ui-library`, `animate-expo` and other skills they mention are not installed. Where one says to stop and read `pick-ui-library`, use the existing shadcn primitives.
+- **Not enforceable** — `pick-ui-library`, `animate-expo` and other skills they mention are not installed. Where one says to stop and read `pick-ui-library`, use the existing shadcn primitives. Which one fits depends on the design.
 - **Not enforceable** — Duration limits apply to interface feedback, not to scroll-linked scenes. Which one it is depends on the design.
 
 ## Mobile skills
@@ -96,9 +96,9 @@
 
 ### `supabase-postgres-best-practices`
 
-- **Enforced** — The Supabase packages can't be added, and a migration can't hold `create extension`, `grant` or `create index concurrently`: `scripts/ruler-rules.test.mjs`. `database-engineering` says how to build an index on a large table.
+- **Enforced** — The Supabase packages can't be added, and a migration can't hold `create extension`, `grant`, `create policy`, a session-wide `set` or `create index concurrently`: `scripts/ruler-rules.test.mjs`. `database-engineering` says how to build an index on a large table.
 - **Enforced** — Source files can't use `alter system`, `pg_reload_conf` or a session-level lock (`pg_advisory_lock`): `scripts/ruler-rules.test.mjs`. Use `pg_advisory_xact_lock`.
-- **Not enforceable** — Never run its server-setting, `grant` or session-wide `set` examples by hand: server settings belong to whoever runs the database, and a session setting stays on a pooled connection. `SET LOCAL` inside a transaction is fine.
+- **Not enforceable** — Never run its server-setting, `grant` or session-wide `set` examples by hand, where no check sees them: server settings belong to whoever runs the database, and a session setting stays on a pooled connection. `SET LOCAL` inside a transaction is fine.
 - **Not enforceable** — Use it for PostgreSQL, not for the Supabase platform: no CLI, MCP server, Auth, Storage, Realtime, `pgmq` or `pg_cron`.
 - **Not enforceable** — Its description says to load it before any database change. Here `database-engineering` comes first and names the files to open.
 - **Not enforceable** — It writes raw SQL. Change tables in `packages/db/src/schema.ts` and queries in Drizzle, and use its SQL to understand or check them.
@@ -118,4 +118,4 @@
 
 - **Enforced** — `lockDb` stays a pool of its own: `apps/backend/src/common/database/database.client.spec.ts`. `code-review-and-quality` asks for one pool per process; here there are three on purpose.
 - **Enforced** — TypeORM, Prisma, Passport and `@nestjs/drizzle` can't be added: `scripts/ruler-rules.test.mjs`.
-- **Not enforceable** — Translate the idea of guides that use those, DTO classes, REST decorators, GraphQL or NestJS 12. The translation depends on the example.
+- **Not enforceable** — Translate the idea of guides that use those, DTO classes, REST decorators, GraphQL or NestJS 12, and don't add a package for it. NestJS brings some of those packages as peers, so their presence proves nothing.
