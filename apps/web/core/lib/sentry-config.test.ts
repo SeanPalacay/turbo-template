@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { REDACTED_VALUE } from "@repo/observability"
 
 import {
 	browserTracesSampleRate,
+	resolveSentryDsn,
+	resolveSentryEnvironment,
 	scrubSentryBreadcrumb,
+	scrubSentryEvent,
 	scrubSentryTelemetry,
 } from "./sentry-config"
 
@@ -147,5 +150,74 @@ describe("scrubSentryBreadcrumb", () => {
 		const breadcrumb = { category: "navigation", message: "route change" }
 
 		expect(scrubSentryBreadcrumb(breadcrumb)).toBe(breadcrumb)
+	})
+})
+
+describe("resolveSentryDsn", () => {
+	const DSN = "https://public@o1.ingest.sentry.io/42"
+
+	afterEach(() => {
+		vi.restoreAllMocks()
+	})
+
+	function resolve(dsn: string | undefined, flagEnabled: boolean | undefined) {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+		const resolved = resolveSentryDsn({ dsn, flagEnabled, flagName: "FLAG", dsnName: "DSN" })
+		return { resolved, warnings: warn.mock.calls.length }
+	}
+
+	it("needs both the flag and a DSN", () => {
+		expect(resolve(` ${DSN} `, true)).toEqual({ resolved: DSN, warnings: 0 })
+	})
+
+	it("stays off, without a warning, when only the DSN is set", () => {
+		expect(resolve(DSN, undefined)).toEqual({ resolved: undefined, warnings: 0 })
+	})
+
+	it.each([
+		undefined,
+		" ",
+		"placeholder",
+		"ftp://public@host/42",
+		"https://host/42",
+		"https://k@host/",
+	])("warns instead of throwing when the flag is on and the DSN is %j", dsn => {
+		expect(resolve(dsn, true)).toEqual({ resolved: undefined, warnings: 1 })
+	})
+})
+
+describe("resolveSentryEnvironment", () => {
+	it("falls back to NODE_ENV when the value is unset or empty", () => {
+		expect(resolveSentryEnvironment("staging", "production")).toBe("staging")
+		expect(resolveSentryEnvironment(undefined, "production")).toBe("production")
+		expect(resolveSentryEnvironment("", "production")).toBe("production")
+	})
+})
+
+describe("scrubSentryEvent", () => {
+	it("removes credentials from the request, extra data, contexts and breadcrumbs", () => {
+		const secret = "live-secret"
+		const event = scrubSentryEvent({
+			type: undefined,
+			extra: { password: secret },
+			contexts: { form: { currentPassword: secret } },
+			request: {
+				url: `https://app.example/x?token=${secret}`,
+				query_string: [["code", secret]],
+				cookies: { session: secret },
+				headers: { Cookie: secret, Authorization: secret },
+				data: { user: { newPassword: secret } },
+			},
+			breadcrumbs: [{ data: { query: { state: secret } } }],
+		})
+
+		expect(JSON.stringify(event)).not.toContain(secret)
+		expect(event.request?.url).toContain("https://app.example/x")
+	})
+
+	it("returns for a payload that contains itself", () => {
+		const cyclic: Record<string, unknown> = {}
+		cyclic.self = cyclic
+		expect(scrubSentryEvent({ type: undefined, extra: cyclic }).extra).toBeDefined()
 	})
 })
