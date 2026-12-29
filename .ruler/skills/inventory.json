@@ -1,0 +1,556 @@
+{
+	"ceiling": {
+		"lines": 31618,
+		"reason": "The count on the day the inventory was added."
+	},
+	"usageWindow": {
+		"from": "2026-12-30",
+		"to": "2027-01-28"
+	},
+	"skills": [
+		{
+			"name": "animate",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Craft rules for one web animation: easing, duration, and whether to animate at all.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "animation-performance",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Finds why a web animation drops frames, and which properties are cheap to animate.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "animation-vocabulary",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Turns a vague motion request into named effects, so a person and an agent mean the same thing.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "aws-infrastructure",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Records this template's EC2, ALB, ASG, SSM and ECR setup, which can't be read from the application code.",
+			"consumer": "task: AWS resources and deploys",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "backend-engineering-quality",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Entry point for backend work: sizes the risk and names the next skill, so the others load only when needed.",
+			"consumer": "task: any backend work",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "backend-performance",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Makes an agent measure before and after a backend speed fix, against this repository's pools and limits.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "backend-reliability",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "How repeated, concurrent and half-finished requests must behave here, including idempotency and the lock pool.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "backend-security-review",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Checklist for ownership, roles, sessions and input on changes to the API and data access.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "backend-verification",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Says which evidence a backend claim needs, so \"race-safe\" or \"faster\" is never just asserted.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "better-auth",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "How this repository configures Better Auth: sessions, guards, OAuth and what must not change.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "choreograph",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Order and overlap for several elements that move together, which animate doesn't cover.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "ci-cd-pipelines",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Explains the CI and deploy workflows, and the external quality gate they call.",
+			"consumer": "task: GitHub Actions and deploys",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "code-review-and-quality",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "The review workflow and its security and performance checklists.",
+			"consumer": "task: reviewing a change",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "creative-motion",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Entry point for web motion: decides whether to animate, picks the lightest tool, and names the next skill.",
+			"consumer": "task: web motion beyond a simple transition",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "database-engineering",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Constraints, locks, races and safe migrations for Drizzle on PostgreSQL in this repository.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "docker-deployment",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Records the image stages, BuildKit secrets and compose files this template ships.",
+			"consumer": "task: Dockerfiles and compose files",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "drizzle-postgres",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "How tables, queries and migrations are written in packages/db.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "error-handling-logging",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "How errors become responses, logs and Sentry events here.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "find-animation-opportunities",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Reviews a page for places where motion would help, and proposes without editing.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "flutter-adaptive-accessibility",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Large text, tablets, insets and screen readers for the Flutter app.",
+			"consumer": "mobile-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "flutter-device-review",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Tests and device evidence needed before a visible mobile change is finished.",
+			"consumer": "mobile-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "flutter-fix-layout-issues",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Fixes for Flutter overflow and unbounded constraint errors, which our own Flutter skills don't cover.",
+			"consumer": "mobile-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "flutter-motion",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Native Flutter animation, gestures and reduced motion. The web motion skills don't apply to it.",
+			"consumer": "mobile-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "flutter-performance",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "How to measure jank, startup and memory in the Flutter app before changing code.",
+			"consumer": "mobile-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "flutter-ui-architecture",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Where Flutter features, providers, routes and models go in apps/mobile.",
+			"consumer": "mobile-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "frontend-browser-review",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Browser evidence needed before a visible web change is finished.",
+			"consumer": "frontend-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "frontend-design",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Direction for a new visual concept, mostly marketing pages.",
+			"consumer": "frontend-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "frontend-design-quality",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Entry point for web UI: sets the design direction and names the next design skill.",
+			"consumer": "task: any web UI work",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "gestures",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Drag, swipe and momentum on the web, including interruption and release.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "grilling",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Tests a plan with rounds of questions until nothing is left open, before code is written.",
+			"consumer": "task: testing a plan with questions",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "gsap-core",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Reference for GSAP tweens and matchMedia, which the home page uses.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "gsap-performance",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Which GSAP properties and habits avoid layout work while something moves.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "gsap-plugins",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Reference for the GSAP plugins beyond ScrollTrigger.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "gsap-react",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "How GSAP is set up and cleaned up in React, used by core/motion.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "gsap-scrolltrigger",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Reference for scroll scenes, pinning and scrubbing, which the home page uses.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "gsap-timeline",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Reference for sequencing several GSAP tweens.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "gsap-utils",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Reference for GSAP's clamp, map and snap helpers.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "impeccable",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Design review and refinement for web and Flutter, with a detector for web pages only.",
+			"consumer": "frontend-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "improve-animations",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Audits the motion that already exists and ranks what to fix.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "mobile-design-quality",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Entry point for Flutter UI: sets the brief and names the next Flutter skill.",
+			"consumer": "task: any Flutter UI work",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "mobile-store-release",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Store rules that code can't show: privacy manifest, data safety and common rejections.",
+			"consumer": "task: App Store and Play submission",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "motion-browser-review",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Browser evidence that motion works, reverses and respects reduced motion.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "nestjs-framework",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "How modules, guards, interceptors and filters are wired in apps/backend.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "nextjs-app-router",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Routing, server components and configuration conventions of apps/web.",
+			"consumer": "frontend-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "nginx-proxy",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Records the single-port proxy and TLS setup in front of the apps.",
+			"consumer": "docker-deployment",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "observability-sentry",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "How Sentry is enabled, scrubbed and tested in each app.",
+			"consumer": "error-handling-logging",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "orpc-contracts",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "How a contract becomes an endpoint and a typed client here.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "planning-and-task-breakdown",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Breaks a specification into small tasks with a definition of done.",
+			"consumer": "task: splitting work into steps",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "playwright-cli",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Commands for inspecting a page in a real browser.",
+			"consumer": "frontend-browser-review",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "property-based-testing",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "How to choose rules that hold for every input, for the fast-check tests.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "redis-caching",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "What Redis holds here and what happens when it is down.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "remove-animations",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Finds motion that should go, and removes it safely.",
+			"consumer": "creative-motion",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "review-animations",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "A strict motion review that only a person can start.",
+			"consumer": "task: a person types /review-animations",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "security-hardening",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "The security settings already in place: headers, CORS, rate limits, secrets and validation.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "spec-driven-development",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Writes down what to build before planning or code.",
+			"consumer": "task: writing a specification",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "supabase-postgres-best-practices",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "PostgreSQL rules with SQL examples, which database-engineering points to by topic.",
+			"consumer": "database-engineering",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "systematic-debugging",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Finds the cause before a fix is proposed.",
+			"consumer": "task: any bug or test failure",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "tailwind-shadcn",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Theme tokens and component conventions of apps/web.",
+			"consumer": "frontend-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "tanstack-query-orpc",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Query keys, offline writes and cache privacy rules of the web app.",
+			"consumer": "frontend-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "test-driven-development",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Has the test written, and seen failing, before the code.",
+			"consumer": "task: any feature or bug fix",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "testing-strategies",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Which test runner, helpers and database setup each workspace uses.",
+			"consumer": "backend-engineering-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "ticket-to-pr-flow",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "How a Linear or GitHub ticket becomes a draft pull request.",
+			"consumer": "ci-cd-pipelines",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "turborepo-monorepo",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "How workspaces, the catalog and Turbo tasks are configured.",
+			"consumer": "task: workspaces, tasks and dependencies",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "ui-ux-pro-max",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Searchable palettes, fonts, charts and UX rules for design research.",
+			"consumer": "frontend-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "vercel-composition-patterns",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "How to shape a React component API without a pile of boolean props.",
+			"consumer": "frontend-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "vercel-react-best-practices",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "React and Next.js performance rules, with notes on which don't apply here.",
+			"consumer": "frontend-design-quality",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "verification-before-completion",
+			"type": "vendored",
+			"owner": "SeanPalacay",
+			"reason": "Asks for fresh command output before any claim that something works.",
+			"consumer": "task: saying that work is finished",
+			"review": "2027-01-28"
+		},
+		{
+			"name": "web-design-guidelines",
+			"type": "local",
+			"owner": "SeanPalacay",
+			"reason": "Checks a page against the Web Interface Guidelines.",
+			"consumer": "task: an interface audit",
+			"review": "2027-01-28"
+		}
+	]
+}

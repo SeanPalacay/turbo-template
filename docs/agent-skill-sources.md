@@ -1,6 +1,6 @@
 # Agent skill sources
 
-Frontend, motion, Flutter and backend skills copied from other projects, reviewed on 2026-12-24 and 2026-12-25. `scripts/vendored-skills.json` holds the SHA-256 of every file and `scripts/vendored-skills.test.mjs` checks them in CI. Skills that were vendored earlier record their source in their own `SOURCE.md`.
+Skills copied from other projects. The frontend, motion, Flutter and backend ones were reviewed on 2026-12-24 and 2026-12-25; the workflow ones were compared with their upstream commits on 2026-12-29. `scripts/vendored-skills.json` holds the SHA-256 of every file and `scripts/vendored-skills.test.mjs` checks them in CI. `.ruler/skills/inventory.json` says why each skill is here, who owns it and what loads it.
 
 | Skill | Upstream | Version | Revision | License | Runs |
 | --- | --- | --- | --- | --- | --- |
@@ -11,6 +11,16 @@ Frontend, motion, Flutter and backend skills copied from other projects, reviewe
 | `playwright-cli` | [microsoft/playwright-cli](https://github.com/microsoft/playwright-cli) | 0.1.27 | `d699ce8a1bab86b75e25caf3c465b821b1ca24a1` | Apache-2.0 | `@playwright/cli` in `packages/e2e-web` |
 
 `frontend-design-quality` and `frontend-browser-review` are written for this repository.
+
+### Workflow skills
+
+Copied unmodified. Only `systematic-debugging` holds code, an example and a small shell script; the rest is text.
+
+| Skills | Upstream | Revision | License |
+| --- | --- | --- | --- |
+| `test-driven-development`, `systematic-debugging`, `verification-before-completion` | [obra/superpowers](https://github.com/obra/superpowers) | `22f0b463e7a5e579904dd6211a520321035526f7` | MIT |
+| `code-review-and-quality`, `planning-and-task-breakdown`, `spec-driven-development` | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) | `e997ac5b9a74eab332d5e9793bb38a38c8cfdd74` | MIT |
+| `grilling` | [mattpocock/skills](https://github.com/mattpocock/skills) | `bbadaa631c37af594e5a05c9cefacd9956136b18` | MIT |
 
 ### Motion skills
 
@@ -133,6 +143,14 @@ done
 
 Move each folder it prints somewhere else, run `pnpm ruler:apply`, and check that the list is empty. A fresh clone is not affected.
 
+## Remove a set of skills
+
+The sections below say what to delete for each set. In every case, also:
+
+1. Delete the entries of those skills from `.ruler/skills/inventory.json`.
+2. Give each skill that stays, but lost its consumer, a new one: another skill that names it, or `task: …` with a line in a `.ruler/*.md` file.
+3. Run `pnpm skills:prune`, `pnpm test:rules` and `pnpm ruler:apply`.
+
 ## Remove the backend skills
 
 Delete the eight folders named under Backend skills from `.ruler/skills/`, their two entries in `scripts/vendored-skills.json`, the backend tests beside it, `docs/backend-engineering-standards.md`, and their mentions in `.ruler/`, `README.md` and `docs/`. Remove `skills:` and the skill names from the agents in `.claude/agents/`. Then run `pnpm ruler:apply`.
@@ -147,4 +165,4 @@ Delete the folders in the motion table, `creative-motion` and `motion-browser-re
 
 ## Remove the frontend skills
 
-Delete their folders under `.ruler/skills/`, `scripts/vendored-skills.*`, `scripts/impeccable.*`, `scripts/agent-guard.*`, the hooks in `.claude/settings.json`, `.impeccable/` and `packages/e2e-web/.playwright/`. Run `pnpm -F @repo/e2e-web remove @playwright/cli`, take the two deleted tests out of the `test:rules` script, remove the mentions in `.ruler/`, `README.md` and `.claude/agents/web-frontend-developer.md`, and run `pnpm ruler:apply`.
+Delete their folders under `.ruler/skills/`, their entries in `scripts/vendored-skills.json` and the tests beside it that name them, `scripts/impeccable.*`, `scripts/agent-guard.*`, the hooks in `.claude/settings.json`, `.impeccable/` and `packages/e2e-web/.playwright/`. Run `pnpm -F @repo/e2e-web remove @playwright/cli`, take the two deleted tests out of the `test:rules` script, remove the mentions in `.ruler/`, `README.md`, `docs/` and `.claude/agents/web-frontend-developer.md`, and run `pnpm ruler:apply`.

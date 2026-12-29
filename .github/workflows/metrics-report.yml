@@ -52,3 +52,11 @@ jobs:
         run: |
           set -o pipefail
           node scripts/metrics-report.mjs --months "$MONTHS" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Skill use
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          { node scripts/skill-inventory.mjs usage || echo "Skill use was not measured."; } | tee -a "$GITHUB_STEP_SUMMARY"

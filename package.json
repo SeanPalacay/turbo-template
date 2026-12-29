@@ -38,6 +38,8 @@
 		"check:push": "sh -e .husky/pre-push",
 		"ruler:apply": "pnpm dlx @intellectronica/ruler@0.3.46 apply",
 		"comments:prune": "node tooling/eslint/comment-ceiling.mjs prune",
+		"skills:prune": "node scripts/skill-inventory.mjs prune",
+		"skills:usage": "node scripts/skill-inventory.mjs usage",
 		"guardrails:sample": "node tooling/eslint/guardrail-loop.mjs sample",
 		"guardrails:report": "node tooling/eslint/guardrail-loop.mjs report",
 		"prepare": "husky"

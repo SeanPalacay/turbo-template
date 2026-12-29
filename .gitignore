@@ -185,6 +185,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 /.agents/skills/gsap-utils
 /.agents/skills/impeccable
 /.agents/skills/improve-animations
+/.agents/skills/inventory.json
 /.agents/skills/mobile-design-quality
 /.agents/skills/mobile-store-release
 /.agents/skills/motion-browser-review
@@ -257,6 +258,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 /.claude/skills/gsap-utils
 /.claude/skills/impeccable
 /.claude/skills/improve-animations
+/.claude/skills/inventory.json
 /.claude/skills/mobile-design-quality
 /.claude/skills/mobile-store-release
 /.claude/skills/motion-browser-review
@@ -328,6 +330,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 /.cursor/skills/gsap-utils
 /.cursor/skills/impeccable
 /.cursor/skills/improve-animations
+/.cursor/skills/inventory.json
 /.cursor/skills/mobile-design-quality
 /.cursor/skills/mobile-store-release
 /.cursor/skills/motion-browser-review
@@ -398,6 +401,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 /.gemini/skills/gsap-utils
 /.gemini/skills/impeccable
 /.gemini/skills/improve-animations
+/.gemini/skills/inventory.json
 /.gemini/skills/mobile-design-quality
 /.gemini/skills/mobile-store-release
 /.gemini/skills/motion-browser-review
@@ -468,6 +472,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 /.github/skills/gsap-utils
 /.github/skills/impeccable
 /.github/skills/improve-animations
+/.github/skills/inventory.json
 /.github/skills/mobile-design-quality
 /.github/skills/mobile-store-release
 /.github/skills/motion-browser-review
@@ -538,6 +543,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 /.windsurf/skills/gsap-utils
 /.windsurf/skills/impeccable
 /.windsurf/skills/improve-animations
+/.windsurf/skills/inventory.json
 /.windsurf/skills/mobile-design-quality
 /.windsurf/skills/mobile-store-release
 /.windsurf/skills/motion-browser-review
