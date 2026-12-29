@@ -1,3 +1,18 @@
+---
+models:
+  - apps/backend/src/modules/v1/examples/todos/todos.controller.ts
+  - apps/web/features/auth/api/session.hooks.ts
+  - apps/web/features/todos/api/todos.hooks.ts
+  - apps/web/services/tanstack-query/cache-identity.tsx
+  - apps/web/services/tanstack-query/cache-persistence.ts
+  - apps/web/services/tanstack-query/paused-mutation-identity.ts
+  - apps/web/services/tanstack-query/persisted-cache-restore.ts
+  - apps/web/services/tanstack-query/provider.tsx
+  - apps/web/services/tanstack-query/query-client.ts
+  - packages/contracts/src/common/identity-stamp.ts
+  - packages/contracts/src/modules/v1/examples/todos/todos.contract.ts
+---
+
 # Offline and paused todo writes
 
 The life of a queued write, as implemented in `apps/web`. A write is paused when
@@ -32,7 +47,7 @@ stateDiagram-v2
 ## Transitions
 
 Paths are under `apps/web/` unless they start with `packages/` or `apps/`. A quoted string
-is a test name.
+is a test name. `pnpm test` fails when a row names no test, or one that does not exist.
 
 | ID | Transition | Code | Test |
 |---|---|---|---|
@@ -102,8 +117,9 @@ refused (T15).
 
 | Artifact | Decision | Reason |
 |---|---|---|
-| TLA+ model | Keep as docs, run by hand with `check.sh`. No CI job. | It checks a design and cannot see a code change. A concurrency test guards the code. |
-| Statechart and table | Keep as docs. No CI test table. | Every transition now names a test, so a check of this table in CI is possible. |
+| TLA+ model | Run `check.sh` in CI when the model changes. | It checks a design and cannot see a code change. A concurrency test guards the code. |
+| Statechart and table | Check the table in `pnpm test`. | Every transition names a test, and a renamed test must not leave a dead name here. |
+| Front matter | Each page lists the code it describes. | A pull request that changes the code but not the page gets a comment. It does not fail. |
 | Diagram format | Plain Mermaid. No XState, no pstack. | Renders on GitHub with no dependency. XState would mean restating logic that TanStack Query owns. pstack's statechart skill starts from a TLA+ or Lean model, and this flow has none. |
 
 Change this page when the replay, persistence or sign-out code changes.
