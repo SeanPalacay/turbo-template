@@ -4,7 +4,8 @@
  *
  *   pnpm skills:prune   lower the ceiling to today's count
  *   pnpm skills:usage   which skills merged pull requests say they loaded
- *   node scripts/skill-inventory.mjs check   for CI: compares with the base
+ *   node scripts/skill-inventory.mjs check   for CI: compares with the base,
+ *                       or with only the previous commit when run by hand
  *
  * The file is .ruler/skills/inventory.json. scripts/ruler-skills.test.mjs
  * checks it. Node built-ins only: CI runs this without an install.
@@ -19,7 +20,8 @@ import { fileURLToPath } from "node:url"
  *   review: string, keep?: string }} Skill
  * @typedef {{ ceiling: { lines: number, reason: string },
  *   usageWindow: { from: string, to: string }, skills: Skill[] }} Inventory
- * @typedef {{ sourced: boolean, pinned: boolean, text: string }} Folder
+ * @typedef {{ sourced: boolean, pinned: boolean | null, text: string }} Folder pinned is null
+ *   in a project that has no pin file
  * @typedef {{ inventory: Inventory, folders: Record<string, Folder>, rules: string,
  *   lines: number }} Repository
  * @typedef {{ number: number, body: string | null, mergedAt: string }} PullRequest
@@ -34,8 +36,18 @@ const GUIDE = `See ${SKILLS}/README.md.`
 export const countLines = (/** @type {string} */ text) =>
 	text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0)
 
+/** Named as `skill`, `/skill`, a path below skills/, or an item of an agent's `skills:` list. */
 const names = (/** @type {string} */ text, /** @type {string} */ skill) =>
-	text.includes(`\`${skill}\``) || text.includes(`\`/${skill}\``)
+	new RegExp(`\`/?${skill}\`|skills/${skill}(?![\\w-])|^\\s*- ${skill}\\s*$`, "m").test(text)
+
+/** @param {string} root @param {string} file */
+function readJson(root, file) {
+	try {
+		return JSON.parse(readFileSync(join(root, file), "utf8"))
+	} catch (error) {
+		throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`)
+	}
+}
 
 /** @param {string} root @param {string} folder @param {string} type */
 const filesIn = (root, folder, type) =>
@@ -50,8 +62,8 @@ const filesIn = (root, folder, type) =>
 export function readRepository(root) {
 	const read = (/** @type {string} */ file) => readFileSync(join(root, file), "utf8")
 	const pages = filesIn(root, SKILLS, ".md").map(file => ({ file, text: read(file) }))
-	/** @type {Record<string, unknown>} */
-	const pins = JSON.parse(read(PINS))
+	/** @type {Record<string, unknown> | null} */
+	const pins = existsSync(join(root, PINS)) ? readJson(root, PINS) : null
 	/** @type {Record<string, Folder>} */
 	const folders = {}
 	for (const item of readdirSync(join(root, SKILLS), { withFileTypes: true })) {
@@ -59,12 +71,12 @@ export function readRepository(root) {
 		const own = pages.filter(({ file }) => file.startsWith(`${SKILLS}/${item.name}/`))
 		folders[item.name] = {
 			sourced: own.some(({ file }) => file === `${SKILLS}/${item.name}/SOURCE.md`),
-			pinned: item.name in pins,
+			pinned: pins && Object.hasOwn(pins, item.name),
 			text: own.map(({ text }) => text).join("\n"),
 		}
 	}
 	return {
-		inventory: JSON.parse(read(FILE)),
+		inventory: readJson(root, FILE),
 		folders,
 		rules: readdirSync(join(root, ".ruler"))
 			.filter(file => file.endsWith(".md"))
@@ -80,32 +92,41 @@ const isDate = (/** @type {unknown} */ value) =>
 	!Number.isNaN(Date.parse(value)) &&
 	new Date(value).toISOString().startsWith(value)
 
+const isText = (/** @type {unknown} */ value) => typeof value === "string" && value.trim() !== ""
+
 /** @param {Skill} skill @param {Repository} repository @returns {string[]} */
 function entryProblems(skill, { folders, rules }) {
 	const { name, type, consumer } = skill
+	if (!Object.hasOwn(folders, name)) {
+		return [`${name}: the entry has no folder in ${SKILLS}. Remove the entry.`]
+	}
 	const folder = folders[name]
-	if (!folder) return [`${name}: the entry has no folder in ${SKILLS}. Remove the entry.`]
-
 	const problems = []
 	const expected = folder.sourced ? "vendored" : "local"
-	if (folder.sourced && !folder.pinned) problems.push(`pin its files in ${PINS}.`)
+	if (folder.sourced && folder.pinned === false) problems.push(`pin its files in ${PINS}.`)
 	if (!folder.sourced && folder.pinned) problems.push("a pinned copy needs a SOURCE.md.")
 	if (type !== expected) {
 		problems.push(`type is "${expected}": a vendored skill is one with a SOURCE.md.`)
 	}
-	for (const field of /** @type {const} */ (["owner", "reason", "consumer"])) {
-		if (typeof skill[field] !== "string" || !skill[field].trim()) problems.push(`add its ${field}.`)
+	for (const field of /** @type {const} */ (["owner", "reason"])) {
+		if (!isText(skill[field])) problems.push(`add its ${field}.`)
 	}
 	if (!isDate(skill.review)) problems.push("add its review date, as YYYY-MM-DD.")
 
-	if (consumer === name) {
+	if (!isText(consumer) || /^task:\s*$/.test(consumer)) {
+		problems.push('add its consumer: the skill that names it, or "task: …".')
+	} else if (consumer.startsWith("task: ")) {
+		if (!names(rules, name)) {
+			problems.push("no .ruler/*.md file routes a task to it. Name it in one, or remove the skill.")
+		}
+	} else if (consumer === name) {
 		problems.push("a skill can't load itself. Name the skill or task that does.")
-	} else if (consumer?.startsWith("task: ")) {
-		if (!names(rules, name)) problems.push(`no .ruler/*.md file routes a task to it.`)
-	} else if (consumer?.trim() && !folders[consumer]) {
+	} else if (!Object.hasOwn(folders, consumer)) {
 		problems.push(`its consumer ${consumer} is no skill. Name one, or write "task: …".`)
-	} else if (consumer?.trim() && !names(folders[consumer].text, name)) {
-		problems.push(`${consumer} never names \`${name}\`, so it doesn't load it.`)
+	} else if (!names(folders[consumer].text, name)) {
+		problems.push(
+			`${consumer} never names \`${name}\`, so it doesn't load it. Name the skill that does.`
+		)
 	}
 	return problems.map(problem => `${name}: ${problem}`)
 }
@@ -113,23 +134,34 @@ function entryProblems(skill, { folders, rules }) {
 /** @param {Repository} repository @returns {string[]} */
 export function inventoryProblems(repository) {
 	const { inventory, folders, lines } = repository
-	const { ceiling, skills } = inventory
-	const listed = skills.map(({ name }) => name)
-	const problems = Object.keys(folders)
-		.filter(name => !listed.includes(name))
-		.map(name => `${name}: add an entry to ${FILE}. ${GUIDE}`)
+	const { ceiling, skills, usageWindow } = inventory
+	if (!Array.isArray(skills)) return [`${FILE} needs a list of skills.`]
+
+	const problems = []
+	const listed = skills.map(skill => skill?.name)
+	for (const name of Object.keys(folders)) {
+		if (!listed.includes(name)) problems.push(`${name}: add an entry to ${FILE}. ${GUIDE}`)
+	}
 	for (const [index, skill] of skills.entries()) {
-		if (listed.indexOf(skill.name) !== index) problems.push(`${skill.name}: list it once.`)
+		if (!isText(skill?.name)) problems.push(`entry ${index + 1} of ${FILE} has no name.`)
+		else if (listed.indexOf(skill.name) !== index) problems.push(`${skill.name}: list it once.`)
 		else problems.push(...entryProblems(skill, repository))
 	}
-	if (!Number.isInteger(ceiling.lines)) {
+
+	const { from, to } = usageWindow ?? {}
+	if (!isDate(from) || !isDate(to) || from > to) {
+		problems.push("usageWindow needs a from and a later to, as YYYY-MM-DD.")
+	}
+	if (!Number.isInteger(ceiling?.lines)) {
 		problems.push("ceiling.lines must be a whole number.")
-	} else if (lines > ceiling.lines) {
+		return problems
+	}
+	if (lines > ceiling.lines) {
 		problems.push(
 			`${SKILLS} has ${lines} Markdown lines, ${lines - ceiling.lines} over the ceiling of ${ceiling.lines}. Cut text, or remove a skill nobody uses. If the text earns its place, raise ceiling.lines in ${FILE} and say why in ceiling.reason. ${GUIDE}`
 		)
 	}
-	if (!ceiling.reason?.trim()) problems.push("ceiling: write its reason.")
+	if (!isText(ceiling.reason)) problems.push("ceiling: write its reason.")
 	return problems
 }
 
@@ -143,19 +175,29 @@ export function inventoryProblems(repository) {
 export function changeProblems(before, now, pointers) {
 	const { ceiling, skills } = now.inventory
 	const problems = []
-	if (ceiling.lines > before.ceiling.lines && ceiling.reason === before.ceiling.reason) {
+	const words = (/** @type {string} */ text) => text.trim().replace(/\s+/g, " ")
+	const sameReason = words(ceiling.reason) === words(before.ceiling.reason)
+	const missing = (/** @type {Skill[]} */ from, /** @type {Skill[]} */ others) =>
+		from.map(({ name }) => name).filter(name => !others.some(skill => skill.name === name))
+	const added = missing(skills, before.skills)
+	const removed = missing(before.skills, skills)
+
+	if (sameReason && ceiling.lines > before.ceiling.lines) {
 		problems.push(
 			`The skill ceiling goes from ${before.ceiling.lines} to ${ceiling.lines}. Say why in ceiling.reason. ${GUIDE}`
 		)
+	} else if (sameReason && added.length > 0) {
+		problems.push(`${added.join(", ")} is new. Say why in ceiling.reason. ${GUIDE}`)
 	}
-	const removed = before.skills
-		.map(({ name }) => name)
-		.filter(name => !skills.some(skill => skill.name === name))
 	for (const name of removed) {
 		const left = Object.entries(pointers)
 			.filter(([file, text]) => names(text, name) || (file === PINS && text.includes(`"${name}"`)))
 			.map(([file]) => file)
-		if (left.length > 0) problems.push(`${name} is removed, but still named in ${left.join(", ")}.`)
+		if (left.length > 0) {
+			problems.push(
+				`${name} is removed, but still named in ${left.join(", ")}. Take it out there. To keep a record, write the name without backticks.`
+			)
+		}
 	}
 	if (removed.length > 0 && ceiling.lines > now.lines) {
 		problems.push(`A skill was removed, so lower the ceiling with it: pnpm skills:prune.`)
@@ -164,17 +206,31 @@ export function changeProblems(before, now, pointers) {
 }
 
 /**
- * The skills on the "Skills loaded:" line of a pull request, or null when the
- * line is missing or was left empty. "none" is an answer.
+ * The skills on the "Skills loaded:" line of a pull request, on the line after
+ * it or in a list below it. Null when nothing was filled in; "none" is an answer.
  *
  * @param {string | null} body
  */
 export function skillsLoaded(body) {
-	const visible = (body ?? "").replace(/<!--[\s\S]*?(?:-->|$)/g, "")
-	const line = /^[*\s]*Skills loaded:[* \t]*(.*)$/im.exec(visible)?.[1].trim()
-	if (!line) return null
-	const found = line.split(/[\s,]+/).map(word => word.replace(/^[`/]+|[`.]+$/g, ""))
-	return [...new Set(found)].filter(word => word && word.toLowerCase() !== "none")
+	const visible = (body ?? "").replace(/<!--[\s\S]*?(?:-->|$)/g, "").replaceAll("\r", "")
+	const [, line, below] =
+		/^[\s>*_+-]*Skills loaded[*_ ]*:[*_ \t]*(.*)$([\s\S]*)/im.exec(visible) ?? []
+	if (line === undefined) return null
+	const answer = line.trim() || answerBelow(below)
+	if (!answer) return null
+	if (/^\W*(?:none|n\/a)\b/i.test(answer)) return []
+	const words = answer
+		.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+		.split(/[\s,;/]+/)
+		.map(word => word.replace(/^\W+|\W+$/g, "").toLowerCase())
+	return [...new Set(words)].filter(Boolean)
+}
+
+function answerBelow(/** @type {string} */ below) {
+	const next = /^\n[ \t]*(?![#\s*+-]|\d+\.)(.+)/.exec(below)?.[1]
+	if (next) return next
+	const list = /^\s*\n((?:[ \t]*[-*+] (?!\[[ xX]\]).+(?:\n|$))+)/.exec(below)?.[1] ?? ""
+	return list.replace(/^[ \t]*[-*+] /gm, " ").trim()
 }
 
 /** @param {Inventory} inventory @param {PullRequest[]} pullRequests @param {string} today */
@@ -196,6 +252,7 @@ export function usageReport({ usageWindow: { from, to }, skills }, pullRequests,
 			.filter(name => !skills.some(skill => skill.name === name))
 			.map(name => `${name} (#${number})`)
 	)
+	const due = skills.filter(({ review }) => review < today)
 	const daysLeft = Math.round((Date.parse(to) - Date.parse(today)) / 86_400_000)
 	const ended = daysLeft < 0
 	const list = (/** @type {Skill[]} */ some) => some.map(({ name }) => name).join(", ")
@@ -224,12 +281,20 @@ export function usageReport({ usageWindow: { from, to }, skills }, pullRequests,
 		)
 	}
 	if (undecided.length > 0) {
-		lines.push(
-			ended
-				? `- Remove these in one pull request, or give each a \`keep\` reason in ${FILE}: ${list(undecided)}.`
-				: `- No recorded use yet: ${list(undecided)}.`
-		)
+		if (!ended) {
+			lines.push(`- No recorded use yet: ${list(undecided)}.`)
+		} else if (answers.length === silent.length) {
+			lines.push(
+				"- No pull request says which skills it used, so nothing can be decided. Move the window."
+			)
+		} else {
+			const first = silent.length > 0 ? "Ask about the pull requests above first. Then: " : ""
+			lines.push(
+				`- ${first}Remove these in one pull request, or give each a \`keep\` reason in ${FILE}: ${list(undecided)}.`
+			)
+		}
 	}
+	if (due.length > 0) lines.push(`- Review is due: ${list(due)}.`)
 	return `${lines.join("\n")}\n`
 }
 
@@ -242,9 +307,13 @@ function check() {
 	const base = git("rev-parse", "--verify", "HEAD^1^{commit}").trim()
 	const now = readRepository(ROOT)
 	if (!git("ls-tree", "--name-only", base, "--", FILE)) return "The inventory is new."
+	// Nobody may edit a vendored copy, and upstream names skills we never had.
+	const vendored = Object.keys(now.folders).filter(name => now.folders[name].sourced)
 	const pointers = Object.fromEntries(
 		[
-			...filesIn(ROOT, ".ruler", ".md"),
+			...filesIn(ROOT, ".ruler", ".md").filter(
+				file => !vendored.some(name => file.startsWith(`${SKILLS}/${name}/`))
+			),
 			...filesIn(ROOT, ".claude/agents", ".md"),
 			...filesIn(ROOT, "docs", ".md"),
 			...["README.md", PINS].filter(file => existsSync(join(ROOT, file))),
@@ -266,18 +335,19 @@ function prune() {
 
 function usage() {
 	/** @type {Inventory} */
-	const inventory = JSON.parse(readFileSync(join(ROOT, FILE), "utf8"))
+	const inventory = readJson(ROOT, FILE)
 	const { from, to } = inventory.usageWindow
 	const limit = 1000
-	const search = ["--state", "merged", "--base", "dev", "--search", `merged:${from}..${to}`]
-	const output = execFileSync(
-		"gh",
-		["pr", "list", ...search, "--limit", String(limit), "--json", "number,body,mergedAt"],
-		{ cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }
-	)
+	const gh = (/** @type {string[]} */ ...args) =>
+		execFileSync("gh", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
+	const branch = gh("repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
+	const search = ["--state", "merged", "--base", branch.trim(), "--search", `merged:${from}..${to}`]
+	const fields = ["--limit", String(limit), "--json", "number,body,mergedAt"]
+	const output = gh("pr", "list", ...search, ...fields)
 	/** @type {PullRequest[]} */
 	const pullRequests = JSON.parse(output)
-	if (pullRequests.length === limit) throw new Error(`over ${limit} pull requests; raise the limit`)
+	if (pullRequests.length === limit)
+		throw new Error(`${limit} pull requests or more. Raise the limit.`)
 	return usageReport(inventory, pullRequests, new Date().toISOString().slice(0, 10)).trimEnd()
 }
 

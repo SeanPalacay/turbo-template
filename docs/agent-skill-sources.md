@@ -143,6 +143,14 @@ done
 
 Move each folder it prints somewhere else, run `pnpm ruler:apply`, and check that the list is empty. A fresh clone is not affected.
 
+## Remove a set of skills
+
+The sections below say what to delete for each set. In every case, also:
+
+1. Delete the entries of those skills from `.ruler/skills/inventory.json`.
+2. Give each skill that stays, but lost its consumer, a new one: another skill that names it, or `task: …` with a line in a `.ruler/*.md` file.
+3. Run `pnpm skills:prune`, `pnpm test:rules` and `pnpm ruler:apply`.
+
 ## Remove the backend skills
 
 Delete the eight folders named under Backend skills from `.ruler/skills/`, their two entries in `scripts/vendored-skills.json`, the backend tests beside it, `docs/backend-engineering-standards.md`, and their mentions in `.ruler/`, `README.md` and `docs/`. Remove `skills:` and the skill names from the agents in `.claude/agents/`. Then run `pnpm ruler:apply`.
@@ -157,4 +165,4 @@ Delete the folders in the motion table, `creative-motion` and `motion-browser-re
 
 ## Remove the frontend skills
 
-Delete their folders under `.ruler/skills/`, `scripts/vendored-skills.*`, `scripts/impeccable.*`, `scripts/agent-guard.*`, the hooks in `.claude/settings.json`, `.impeccable/` and `packages/e2e-web/.playwright/`. Run `pnpm -F @repo/e2e-web remove @playwright/cli`, take the two deleted tests out of the `test:rules` script, remove the mentions in `.ruler/`, `README.md` and `.claude/agents/web-frontend-developer.md`, and run `pnpm ruler:apply`.
+Delete their folders under `.ruler/skills/`, their entries in `scripts/vendored-skills.json` and the tests beside it that name them, `scripts/impeccable.*`, `scripts/agent-guard.*`, the hooks in `.claude/settings.json`, `.impeccable/` and `packages/e2e-web/.playwright/`. Run `pnpm -F @repo/e2e-web remove @playwright/cli`, take the two deleted tests out of the `test:rules` script, remove the mentions in `.ruler/`, `README.md` and `.claude/agents/web-frontend-developer.md`, and run `pnpm ruler:apply`.

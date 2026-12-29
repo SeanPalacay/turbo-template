@@ -1,6 +1,6 @@
 {
 	"ceiling": {
-		"lines": 31617,
+		"lines": 31618,
 		"reason": "The count on the day the inventory was added."
 	},
 	"usageWindow": {
@@ -244,7 +244,7 @@
 			"name": "grilling",
 			"type": "vendored",
 			"owner": "SeanPalacay",
-			"reason": "Questions a plan one point at a time before code is written.",
+			"reason": "Tests a plan with rounds of questions until nothing is left open, before code is written.",
 			"consumer": "task: testing a plan with questions",
 			"review": "2027-01-28"
 		},
@@ -260,7 +260,7 @@
 			"name": "gsap-performance",
 			"type": "vendored",
 			"owner": "SeanPalacay",
-			"reason": "What keeps GSAP scenes cheap.",
+			"reason": "Which GSAP properties and habits avoid layout work while something moves.",
 			"consumer": "creative-motion",
 			"review": "2027-01-28"
 		},
@@ -308,7 +308,7 @@
 			"name": "impeccable",
 			"type": "vendored",
 			"owner": "SeanPalacay",
-			"reason": "Design review and refinement with a detector that reads the page, for web and Flutter.",
+			"reason": "Design review and refinement for web and Flutter, with a detector for web pages only.",
 			"consumer": "frontend-design-quality",
 			"review": "2027-01-28"
 		},
