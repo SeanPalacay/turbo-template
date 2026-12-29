@@ -216,20 +216,21 @@ export function skillsLoaded(body) {
 	const [, line, below] =
 		/^[\s>*_+-]*Skills loaded[*_ ]*:[*_ \t]*(.*)$([\s\S]*)/im.exec(visible) ?? []
 	if (line === undefined) return null
-	const answer = line.trim() || answerBelow(below)
+	const wrapped = /,\s*$/.test(line) ? (/^\n(.*)/.exec(below)?.[1] ?? "") : ""
+	const answer = `${line} ${wrapped}`.trim() || answerBelow(below)
 	if (!answer) return null
-	if (/^\W*(?:none|n\/a)\b/i.test(answer)) return []
+	if (/^\W*(?:none|n\/a)\W*(?:$|\()/i.test(answer)) return []
 	const words = answer
 		.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
 		.split(/[\s,;/]+/)
 		.map(word => word.replace(/^\W+|\W+$/g, "").toLowerCase())
-	return [...new Set(words)].filter(Boolean)
+	return [...new Set(words)].filter(word => word && word !== "none")
 }
 
 function answerBelow(/** @type {string} */ below) {
 	const next = /^\n[ \t]*(?![#\s*+-]|\d+\.)(.+)/.exec(below)?.[1]
 	if (next) return next
-	const list = /^\s*\n((?:[ \t]*[-*+] (?!\[[ xX]\]).+(?:\n|$))+)/.exec(below)?.[1] ?? ""
+	const list = /^\s*\n((?:[ \t]*[-*+] (?!\[[ xX]\]).+(?:\n{1,2}|$))+)/.exec(below)?.[1] ?? ""
 	return list.replace(/^[ \t]*[-*+] /gm, " ").trim()
 }
 
@@ -340,7 +341,16 @@ function usage() {
 	const limit = 1000
 	const gh = (/** @type {string[]} */ ...args) =>
 		execFileSync("gh", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
-	const branch = gh("repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
+	const repository = process.env.GH_REPO ? [process.env.GH_REPO] : []
+	const branch = gh(
+		"repo",
+		"view",
+		...repository,
+		"--json",
+		"defaultBranchRef",
+		"--jq",
+		".defaultBranchRef.name"
+	)
 	const search = ["--state", "merged", "--base", branch.trim(), "--search", `merged:${from}..${to}`]
 	const fields = ["--limit", String(limit), "--json", "number,body,mergedAt"]
 	const output = gh("pr", "list", ...search, ...fields)

@@ -165,4 +165,4 @@ Delete the folders in the motion table, `creative-motion` and `motion-browser-re
 
 ## Remove the frontend skills
 
-Delete their folders under `.ruler/skills/`, their entries in `scripts/vendored-skills.json` and the tests beside it that name them, `scripts/impeccable.*`, `scripts/agent-guard.*`, the hooks in `.claude/settings.json`, `.impeccable/` and `packages/e2e-web/.playwright/`. Run `pnpm -F @repo/e2e-web remove @playwright/cli`, take the two deleted tests out of the `test:rules` script, remove the mentions in `.ruler/`, `README.md` and `.claude/agents/web-frontend-developer.md`, and run `pnpm ruler:apply`.
+Delete their folders under `.ruler/skills/`, their entries in `scripts/vendored-skills.json` and the tests beside it that name them, `scripts/impeccable.*`, `scripts/agent-guard.*`, the hooks in `.claude/settings.json`, `.impeccable/` and `packages/e2e-web/.playwright/`. Run `pnpm -F @repo/e2e-web remove @playwright/cli`, take the two deleted tests out of the `test:rules` script, remove the mentions in `.ruler/`, `README.md`, `docs/` and `.claude/agents/web-frontend-developer.md`, and run `pnpm ruler:apply`.

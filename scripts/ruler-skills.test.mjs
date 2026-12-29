@@ -91,6 +91,7 @@ describe("the skill inventory", () => {
 		["no ceiling", s => delete s.inventory.ceiling, /ceiling/],
 		["no list", s => (s.inventory.skills = {}), /skills/],
 		["no window", s => delete s.inventory.usageWindow, /usageWindow/],
+		["a window without a real start", s => (s.inventory.usageWindow.from = "1"), /usageWindow/],
 		["a window without a real end", s => (s.inventory.usageWindow.to = "soon"), /usageWindow/],
 		["a reversed window", s => (s.inventory.usageWindow.to = "2026-01-01"), /usageWindow/],
 		["a ceiling without a reason", s => (s.inventory.ceiling.reason = ""), /ceiling.*reason/],
@@ -137,6 +138,9 @@ describe("skill use in pull requests", () => {
 		"- Skills loaded: Start, /copy",
 		'Skills loaded: [start](.ruler/skills/start/SKILL.md), "copy"',
 		"Skills loaded:\nstart, copy\n\nMore text",
+		"Skills loaded: start,\ncopy\n\nMore text",
+		"> Skills loaded: start, copy",
+		"Skills loaded:\n\n- start\n\n- copy\n\nMore text",
 		"Skills loaded:\n\n- `start`\n- copy\n\n- [ ] A checkbox",
 		"Skills loaded:\r\n\r\n- `start`\r\n- copy\r\n",
 		"Skills loaded: start <!-- a comment -->\n- copy",
@@ -155,12 +159,17 @@ describe("skill use in pull requests", () => {
 		it(`takes "${body}" as an answer`, () => assert.deepEqual(skillsLoaded(body), []))
 	}
 
+	it("doesn't read none when a name follows", () => {
+		assert.ok(skillsLoaded("Skills loaded: none besides start")?.includes("start"))
+	})
+
 	it("tells an empty line from none", () => {
 		for (const body of [
 			"Skills loaded:\n\nMore text",
 			"Skills loaded:\n\n## Agent PR?\n\n- start",
 			"Skills loaded:\n## Agent PR?",
 			"Skills loaded:\n\n- [ ] start",
+			"Skills loaded:\n1. start",
 			"Skills loaded: <!-- names, or none -->",
 			"No such line",
 			null,
@@ -356,6 +365,18 @@ describe("a pull request that changes the ceiling or removes a skill", () => {
 		git("reset", "--quiet", "--hard", "HEAD~2")
 	})
 
+	it("still reads a local skill whose name starts like a vendored one", () => {
+		write(".ruler/skills/copy-ours/SKILL.md", "Use `gone`.\n")
+		write(".ruler/skills/gone/SKILL.md", "")
+		save(inventory => inventory.skills.push(entry("copy-ours"), entry("gone")))
+		commit()
+		git("rm", "--quiet", "-r", ".ruler/skills/gone")
+		save(inventory => inventory.skills.push(entry("copy-ours")))
+		commit()
+		assert.match(run("check").stderr, /gone is removed.*copy-ours\/SKILL\.md/)
+		git("reset", "--quiet", "--hard", "HEAD~2")
+	})
+
 	it("works without a pin file", () => {
 		git("rm", "--quiet", "scripts/vendored-skills.json")
 		assert.equal(run("prune").status, 0)
@@ -369,10 +390,10 @@ describe("a pull request that changes the ceiling or removes a skill", () => {
 			const bin = join(directory, "bin")
 			write(
 				"bin/gh",
-				`#!/bin/sh\nif [ "$1" = repo ]; then echo main; else echo "$*" >> "${directory}/calls"; cat "${directory}/prs"; fi\n`
+				`#!/bin/sh\nif [ "$1 $2 $3" = "repo view a/b" ]; then echo main; else echo "$*" >> "${directory}/calls"; cat "${directory}/prs"; fi\n`
 			)
 			chmodSync(join(bin, "gh"), 0o755)
-			const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+			const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_REPO: "a/b" }
 			const usage = () =>
 				spawnSync(process.execPath, [join(directory, "scripts/skill-inventory.mjs"), "usage"], {
 					encoding: "utf8",
