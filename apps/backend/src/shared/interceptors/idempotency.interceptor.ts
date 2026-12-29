@@ -56,7 +56,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
 			throw new BadRequestException(describeIdempotencyKeyProblem(problem))
 		}
 
-		// Nest runs interceptors after guards, so the global `SessionAuthGuard` has set the session.
+		// Nest runs interceptors after guards.
 		const authorId = request.session?.user?.id ?? request.user?.id
 
 		if (!authorId) {

@@ -1,5 +1,4 @@
-// Sentry must init before the libraries it patches load, and a bad variable must not stop it.
-// So this file reads raw values with `readBootEnv()`, not the validated `env.config`.
+// Sentry must init before the libraries it patches load.
 import type { Attributes } from "@opentelemetry/api"
 import * as Sentry from "@sentry/nestjs"
 
@@ -233,7 +232,7 @@ function parseSampleRate(raw: string | undefined): number {
 	return Math.min(1, Math.max(0, parsed))
 }
 
-// Sentry's v10 custom setup: with OTel export on, `telemetry.ts` owns the provider and HTTP spans.
+// Sentry v10 must skip its own OpenTelemetry setup when another provider is registered.
 function openTelemetryOptions(): Partial<Sentry.NodeOptions> {
 	if (readOtelConfig(readBootEnv(), () => {})) {
 		return {

@@ -276,4 +276,12 @@ describe("account deletion", () => {
 		expect(deleteUser.enabled).toBe(true)
 		expect(deleteUser).not.toHaveProperty("sendDeleteAccountVerification")
 	})
+
+	it("leaves the clean-up of a user's other rows until the user is gone", async () => {
+		const { deleteUser } = (await optionsWith()).user
+		const { setAccountDeletion } = await import("./account-deletion.js")
+		setAccountDeletion(async () => ({ deleted: false, message: "refused" }))
+		await expect(deleteUser.beforeDelete(user)).rejects.toThrow("refused")
+		await expect(deleteUser.afterDelete(user)).rejects.toThrow("Failed query")
+	})
 })

@@ -263,7 +263,6 @@ export function createAuth() {
 						throw new APIError("CONFLICT", { code: "LAST_ADMIN", message: result.message })
 					}
 				},
-				// After, not before: a failed deletion must not destroy a live password-reset token.
 				afterDelete: async (user: { id: string }) => {
 					await deleteOrphanedUserRows(db, user.id)
 				},
