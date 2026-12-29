@@ -42,6 +42,9 @@
 			"cache": true,
 			"outputs": ["coverage/**"]
 		},
+		"//#test:rules": {
+			"cache": false
+		},
 		"test:cov": {
 			"dependsOn": ["^build", "^test:cov"],
 			"cache": true,
