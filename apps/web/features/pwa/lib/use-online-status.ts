@@ -19,7 +19,7 @@ function healthProbeUrl(): string {
 // `navigator.onLine` is true on any network, even one that can't reach the API.
 const listeners = new Set<(online: boolean) => void>()
 
-// Starts true, so the first render matches the server's.
+// React needs the first render to match the server's, where `navigator` doesn't exist.
 let currentOnline = true
 
 export const PROBE_TIMEOUT_MS = 5000
