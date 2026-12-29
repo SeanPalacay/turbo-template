@@ -1,14 +1,4 @@
 /**
- * Redaction helpers for the request log path.
- *
- * Pino's `redact` option only reaches structured fields. Single-use credentials
- * also travel in the **query string** — Better Auth's verification and
- * password-reset links are `?token=…` URLs — and every request log line carries
- * `req.url` verbatim. Logs shipped to a retention system therefore became a
- * store of live credentials.
- */
-
-/**
  * Query parameters whose values are credentials.
  *
  * This is an allowlist of names to strip, deliberately not a list of paths to
@@ -24,8 +14,7 @@ export const REDACTED_QUERY_PARAMS = [
 	"access_token",
 	"refresh_token",
 	"id_token",
-	// OAuth CSRF token. `callbackURL` is deliberately absent: it is a redirect
-	// path, not a credential, and it is worth keeping for tracing.
+	// The OAuth CSRF token.
 	"state",
 ] as const
 
@@ -38,31 +27,15 @@ export const REDACTED_QUERY_PARAMS = [
  */
 export type RedactedFieldPlacement = "request-header" | "response-header" | "body"
 
-/**
- * The canonical deny-list: every structured field whose value must never reach
- * a log sink, paired with where it travels.
- *
- * This array is the single source of truth for every consumer. `REDACTED_FIELD_NAMES`
- * projects the semantic names out of it (mirrored for non-TypeScript clients by
- * `redaction-manifest.json`, and the deny-list a Sentry `beforeSend` scrubber
- * will scrub by), and `PINO_REDACT_PATHS` expands it into the path syntax pino
- * wants. Neither list is hand-maintained: two hand-maintained lists is exactly
- * how the backend logger and the client scrubbers start emitting different
- * fields, which is the drift this package exists to prevent.
- *
- * Adding a field here scrubs it everywhere at once. The expansion is pinned in
- * `redaction.spec.ts` so a placement mistake fails a test rather than leaking.
- */
 const REDACTED_FIELDS = [
 	{ name: "authorization", placement: "request-header" },
 	{ name: "cookie", placement: "request-header" },
 	{ name: "set-cookie", placement: "response-header" },
 	{ name: "password", placement: "body" },
-	// Single-use credentials from the verification and reset flows.
 	{ name: "token", placement: "body" },
 	{ name: "newPassword", placement: "body" },
 	{ name: "currentPassword", placement: "body" },
-	// PII: an address is enough to correlate a person across log lines.
+	// PII: an address is enough to follow a person across log lines.
 	{ name: "email", placement: "body" },
 ] as const satisfies readonly { name: string; placement: RedactedFieldPlacement }[]
 
@@ -92,18 +65,12 @@ export const PINO_REDACT_PATHS: readonly string[] = REDACTED_FIELDS.flatMap(
 	({ name, placement }) => {
 		if (placement === "request-header") return [`req.headers${pinoAccessor(name)}`]
 		if (placement === "response-header") return [`res.headers${pinoAccessor(name)}`]
-		// Bodies are scrubbed at the top level and one level down: Better Auth and
-		// the oRPC handlers both wrap payloads in a single envelope object.
+		// Better Auth and oRPC wrap the payload in one envelope object.
 		return [`req.body${pinoAccessor(name)}`, `req.body.*${pinoAccessor(name)}`]
 	}
 )
 
-/**
- * Render one path segment.
- *
- * Pino paths are dotted, but a name that is not a plain identifier
- * (`set-cookie`) has to be bracketed or pino fails to parse the path.
- */
+// pino can't parse a dotted path to a name like `set-cookie`.
 function pinoAccessor(name: string): string {
 	return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? `.${name}` : `['${name}']`
 }
@@ -113,12 +80,7 @@ export const REDACTED_VALUE = "[REDACTED]"
 
 const redactedParams = new Set<string>(REDACTED_QUERY_PARAMS.map(name => name.toLowerCase()))
 
-/**
- * Path segments whose NEXT segment is a credential. Better Auth emails reset
- * links as `.../reset-password/<token>?callbackURL=...`, so the token travels
- * in the path where no query rule can see it. Matched by segment name wherever
- * it appears, for the same reason the query rules are name-based.
- */
+// Better Auth puts the reset token in the path, where no query rule sees it.
 export const REDACTED_PATH_SEGMENTS = ["reset-password"] as const
 
 const pathTokenPattern = new RegExp(`(/(?:${REDACTED_PATH_SEGMENTS.join("|")})/)[^/?#]+`, "gi")
@@ -145,9 +107,7 @@ export function sanitizeLogUrl(url: string | undefined): string | undefined {
 	const path = sanitizePath(url.slice(0, queryStart))
 	const rawQuery = url.slice(queryStart + 1)
 
-	// Hand-parse rather than using URLSearchParams: it re-encodes the whole
-	// query, so untouched parameters would come back subtly rewritten and stop
-	// matching what the client actually sent.
+	// URLSearchParams would re-encode the parameters that aren't redacted.
 	const sanitized = rawQuery
 		.split("&")
 		.map(pair => {
@@ -191,8 +151,6 @@ function decodeName(name: string): string {
 	try {
 		return decodeURIComponent(name).trim().toLowerCase()
 	} catch {
-		// A malformed escape sequence is not a reason to let the pair through
-		// unexamined; compare the raw text instead.
 		return name.trim().toLowerCase()
 	}
 }

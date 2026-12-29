@@ -33,19 +33,14 @@ import { authSecretSchema } from "./secret-schema.js"
  */
 export const authEnv = createEnv({
 	server: {
-		// Authentication.
 		BETTER_AUTH_SECRET: authSecretSchema,
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
-		// Any non-empty value used to enable cross-subdomain cookies,
-		// so a typo silently widened the session cookie's scope. Unset by default,
-		// which means a host-only cookie — the narrowest option.
+		// Unset means a host-only cookie, the narrowest scope.
 		BETTER_AUTH_COOKIE_DOMAIN: cookieDomainSchema,
 
-		// OAuth Providers (Google)
 		GOOGLE_CLIENT_ID: z.string().optional(),
 		GOOGLE_CLIENT_SECRET: z.string().optional(),
 
-		// SMTP / Mailer
 		SMTP_HOST: z.string().optional(),
 		SMTP_PORT: z.coerce.number().int().positive().optional(),
 		SMTP_USER: z.string().optional(),
@@ -54,31 +49,15 @@ export const authEnv = createEnv({
 		MAIL_FROM: z.string().optional().default('"Dev Mailer" <no-reply@localhost>'),
 		APP_WEB_URL: z.string().url().optional().default("http://localhost:3001"),
 
-		// Email verification behaviour
 		EMAIL_VERIFICATION_ENABLED: booleanFromEnv.optional().default(true),
-		// The PRD records this business decision as "verification required".
-		// Defaulting it off meant an unverified address could sign in, which is
-		// the opposite of what was agreed.
 		EMAIL_VERIFICATION_REQUIRED: booleanFromEnv.optional().default(true),
 
-		// Debug surfaces. No default: "unset" must stay visible so
-		// `isApiDocsEnabled` can apply the shared rule (explicit flag wins,
-		// otherwise on only in development; an unset NODE_ENV counts as
-		// development). The backend resolves the same inputs.
 		ENABLE_API_DOCS: booleanFromEnv.optional(),
 
-		// Auth rate limiting
 		AUTH_RATE_LIMIT_WINDOW: z.coerce.number().int().positive().optional().default(60),
 		AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().optional().default(10),
 	},
 	runtimeEnv: process.env,
-	// Validation is never skipped merely because CI is set.
-	// It was disabled in exactly the environment meant to catch misconfiguration,
-	// so a missing or malformed value shipped instead of failing the build.
-	// `SKIP_ENV_VALIDATION` is the one documented escape hatch, for build-only
-	// jobs that have no runtime configuration to validate.
-	// `lint` stays exempt: ESLint loads modules for type information and has no
-	// business asserting the runtime environment.
 	skipValidation:
 		process.env.SKIP_ENV_VALIDATION === "true" || process.env.npm_lifecycle_event === "lint",
 })
@@ -90,17 +69,7 @@ export const authEnv = createEnv({
  */
 export const AUTH_BASE_PATH = "/auth"
 
-/**
- * Base URL for Better Auth (1.6 warns at init when this and `BETTER_AUTH_URL`
- * are both unset, then derives the origin from the request).
- *
- * `BETTER_AUTH_URL` is optional and is not added as a required setting: this
- * repo never required it, and CI builds run without auth configuration.
- * When it is set, it is passed through. When it is not, the origin stays
- * request-derived for hosts already listed in `BETTER_AUTH_TRUSTED_ORIGINS`,
- * which is the previous behaviour. Any other host falls back to the first
- * trusted origin instead of failing closed.
- */
+// Better Auth warns at init without a base URL. A trusted host keeps the request's own origin.
 function resolveAuthBaseURL(): string | { allowedHosts: string[]; fallback?: string } {
 	const configured = process.env.BETTER_AUTH_URL
 	if (configured) return configured
@@ -111,7 +80,7 @@ function resolveAuthBaseURL(): string | { allowedHosts: string[]; fallback?: str
 		try {
 			allowedHosts.add(new URL(origin).host)
 		} catch {
-			// Non-URL entries are ignored here; trustedOrigins still receives them.
+			// `trustedOrigins` still receives an entry that is not a URL.
 		}
 	}
 	const hosts = [...allowedHosts]
@@ -141,8 +110,6 @@ function resolveAuthBaseURL(): string | { allowedHosts: string[]; fallback?: str
 export function createAuth() {
 	const db = createDBClient()
 
-	// The mail transport throws in production when SMTP_HOST is unset, rather than
-	// falling back to a transport that prints reset links and delivers nothing.
 	const transporter = createTransport({
 		smtpHost: authEnv.SMTP_HOST,
 		smtpPort: authEnv.SMTP_PORT,
@@ -154,14 +121,9 @@ export function createAuth() {
 	const mailFrom = authEnv.MAIL_FROM
 	const appWebUrl = authEnv.APP_WEB_URL
 	const verificationRequired = authEnv.EMAIL_VERIFICATION_REQUIRED
-	// Requiring verification while sending is disabled produces accounts
-	// that can never sign in — no mail is sent, so the gate never opens. The two
-	// flags are made coherent here rather than left to trip an operator: if
-	// verification is required, sending is on.
 	const verificationEnabled = authEnv.EMAIL_VERIFICATION_ENABLED || verificationRequired
 
 	return betterAuth({
-		// Failed queries leave the adapter without their bound values.
 		database: (options: Parameters<ReturnType<typeof drizzleAdapter>>[0]) =>
 			withSafeDatabaseErrors(
 				drizzleAdapter(db, {
@@ -181,36 +143,12 @@ export function createAuth() {
 		secret: authEnv.BETTER_AUTH_SECRET,
 		rateLimit: {
 			enabled: true,
-			// Counts in the host's shared store when one is registered (the backend
-			// registers Redis), otherwise in this process. See rate-limit-storage.ts.
 			customStorage: rateLimitStorage,
 			window: authEnv.AUTH_RATE_LIMIT_WINDOW,
 			max: authEnv.AUTH_RATE_LIMIT_MAX,
 			customRules: {
-				/**
-				 * Session *reads* must not share the credential budget.
-				 *
-				 * `get-session` is what the app itself calls to resolve the viewer,
-				 * once per server-rendered navigation. Under the shared limit those
-				 * lookups consumed the same allowance as sign-in attempts, so a user
-				 * who simply browsed enough pages within one window started getting
-				 * 429s — and a 429 here reads as "no session", so the app renders
-				 * them logged out and protected routes bounce to /login. Measured
-				 * directly against this config: 30 reads succeeded and the next 10
-				 * returned 429, with a valid cookie throughout.
-				 *
-				 * The exposure a limit would buy here is small — the endpoint takes
-				 * no credentials and only echoes the session belonging to a cookie
-				 * the caller already holds — so this is deliberately generous rather
-				 * than disabled (`false`), keeping a ceiling on a flood while
-				 * leaving normal browsing, and shared egress IPs, well clear of it.
-				 *
-				 * Sign-in, sign-up, change-password and change-email are not
-				 * overridden. better-auth special-cases those paths at 3 requests
-				 * / 10s, and a custom rule replaces that special case. Reset and
-				 * verification sends are special-cased at 3 / 60s; the rules below
-				 * keep this config's credential budget on those paths only.
-				 */
+				// better-auth limits sign-in, sign-up and credential changes to 3 per 10s itself.
+				// A rule for one of those paths here would replace that limit.
 				"/get-session": { window: authEnv.AUTH_RATE_LIMIT_WINDOW, max: 500 },
 				"/request-password-reset": {
 					window: authEnv.AUTH_RATE_LIMIT_WINDOW,
@@ -233,8 +171,6 @@ export function createAuth() {
 		emailVerification: {
 			sendOnSignUp: verificationEnabled,
 			sendVerificationEmail: async ({ user, token }) => {
-				// Honor disabled-sending config for both automatic signup sends
-				// and explicit resend-verification actions.
 				if (!verificationEnabled) {
 					return
 				}
@@ -255,8 +191,7 @@ export function createAuth() {
 					try {
 						await sendMail(transporter, mailFrom, message)
 					} catch (err) {
-						// Log the raw transport failure server-side, but surface a
-						// sanitized error to clients so SMTP internals never leak.
+						// Sanitized, so SMTP internals never reach the client.
 						logger.error("[mailer] verification email failed:", err)
 						throw new APIError("INTERNAL_SERVER_ERROR", {
 							message: "Verification email is currently unavailable. Please try again later.",
@@ -274,20 +209,7 @@ export function createAuth() {
 		emailAndPassword: {
 			enabled: true,
 			requireEmailVerification: verificationRequired,
-			/**
-			 * Send a password-reset link.
-			 *
-			 * Failures are swallowed on purpose. Better Auth already returns the
-			 * same generic response whether or not the account exists; letting a
-			 * transport error escape from here would break that, because a
-			 * mailable address would 200 while an SMTP failure 500'd — turning
-			 * the endpoint into an account-enumeration oracle for anyone who can
-			 * make delivery fail for one address and not another.
-			 *
-			 * The real error goes to the server log, where the Pino redaction
-			 * applies, and never to the client: raw transport errors disclose
-			 * host, port and credentials-in-use.
-			 */
+			// Swallowed, though better-auth 1.7 also does: an error could show which addresses exist.
 			sendResetPassword: async ({ user, token }) => {
 				try {
 					const resetUrl = `${appWebUrl}/reset-password?token=${token}`
@@ -302,22 +224,11 @@ export function createAuth() {
 						text: email.text,
 					})
 				} catch (err) {
-					// Logged, not returned. The message is deliberately free of the
-					// address and the reset URL — both are credentials in this flow.
+					// The address and the reset URL are credentials here. Keep them out of this line.
 					logger.error("[mailer] password reset email failed:", err)
 				}
 			},
 		},
-		/**
-		 * The Google provider is registered only when BOTH
-		 * credentials are present.
-		 *
-		 * It used to register unconditionally with `as string` casting
-		 * `undefined` into the config, so a half-configured deployment exposed a
-		 * sign-in route that could only fail — and failed in whatever way the
-		 * provider chose, not in a way this app controls. The cast is gone; the
-		 * absence is now expressed in the type system rather than hidden from it.
-		 */
 		socialProviders: {
 			...(authEnv.GOOGLE_CLIENT_ID && authEnv.GOOGLE_CLIENT_SECRET
 				? {
@@ -329,68 +240,23 @@ export function createAuth() {
 					}
 				: {}),
 		},
-		// Origins are trimmed and empty entries are filtered. A list written with spaces
-		// after the commas produced entries like " http://localhost:3001" that
-		// match nothing, and a trailing comma produced an empty string — which
-		// some origin checks treat as "any". Both are silent failures.
 		trustedOrigins: parseOriginList(authEnv.BETTER_AUTH_TRUSTED_ORIGINS),
 
-		/**
-		 * Session lifetime is pinned rather than inherited.
-		 *
-		 * These rode library defaults, so the security posture was whatever the
-		 * installed version happened to choose and could change under a patch
-		 * upgrade without anyone noticing.
-		 */
 		session: {
-			// Absolute lifetime of a session record.
-			expiresIn: 60 * 60 * 24 * 7, // 7 days
-			// Sliding renewal: an active session is extended once a day, so a
-			// user in daily use is not signed out mid-work, while an abandoned
-			// session still dies within the window above.
-			updateAge: 60 * 60 * 24, // 1 day
-			// How recently a session must have been created to count as "fresh"
-			// for a sensitive operation. Pinned for the same reason as the two
-			// values above, and load-bearing for account deletion: a user with
-			// no password (Google-only) cannot prove identity with one, so
-			// Better Auth falls back to session freshness instead. Setting this
-			// to 0 would disable that fallback and let any live session delete
-			// the account.
-			freshAge: 60 * 60 * 24, // 1 day
-			// Cookie cache is deliberately OFF. It serves session data from a
-			// signed cookie without hitting the database, which means a revoked
-			// session keeps working until the cache lapses — the same staleness the
-			// shared permission cache removed from the RBAC cache, and not worth reintroducing here.
+			expiresIn: 60 * 60 * 24 * 7,
+			updateAge: 60 * 60 * 24,
+			// Above 0: a Google-only user has no password, so a fresh session is their proof.
+			freshAge: 60 * 60 * 24,
+			// Off: a cached session keeps working after it is revoked.
 			cookieCache: { enabled: false },
 		},
 
-		/**
-		 * Account deletion.
-		 *
-		 * Required, not optional: App Store Review Guideline 5.1.1(v) obliges an
-		 * app that offers account creation to let the user delete the account
-		 * from inside the app, and Play expects a deletion route too. Without
-		 * `enabled` the endpoint 404s.
-		 *
-		 * `sendDeleteAccountVerification` is deliberately NOT configured. With
-		 * it, `POST /delete-user` sends a mail and answers "Verification email
-		 * sent" *without deleting anything* — the user has to leave the app and
-		 * click a link to finish. That is the flow Apple rejects. Identity is
-		 * proven in-band instead: a password for credential accounts, session
-		 * freshness for Google-only ones (see `freshAge` above).
-		 *
-		 * There is intentionally no audit-log write here. `audit_log` has
-		 * exactly one enforcement point, the backend's audit service, which
-		 * records an Admin's deletion and the last Admin's refusal.
-		 */
+		// App Store Review Guideline 5.1.1(v) requires deletion inside the app. Apple rejects
+		// `sendDeleteAccountVerification`, which only sends a link and deletes nothing.
 		user: {
 			deleteUser: {
 				enabled: true,
-				/**
-				 * Deletes the user, or refuses the last Admin. Better Auth deletes
-				 * the user itself after this returns and then finds no row, which
-				 * it accepts.
-				 */
+				// Better Auth deletes the user again after this and accepts finding no row.
 				beforeDelete: async (user: { id: string }) => {
 					const result = await deleteAccount(user.id).catch((error: unknown) => {
 						throw safeDatabaseError(error)
@@ -399,29 +265,14 @@ export function createAuth() {
 						throw new APIError("CONFLICT", { code: "LAST_ADMIN", message: result.message })
 					}
 				},
-				/**
-				 * Clears the rows no foreign key reaches.
-				 *
-				 * `afterDelete` rather than `beforeDelete` on purpose. The two
-				 * tables involved are swept by expiry, so failing to purge them
-				 * leaks rather than corrupts — and self-heals. Purging first
-				 * has the opposite risk: if the user delete then failed, a live
-				 * password-reset token would already be destroyed for an
-				 * account that still exists. Only one of those two failures is
-				 * recoverable, so the purge runs once the user is actually gone.
-				 */
+				// After, not before: a failed deletion must not destroy a live password-reset token.
 				afterDelete: async (user: { id: string }) => {
 					await deleteOrphanedUserRows(db, user.id)
 				},
 			},
 		},
 
-		/**
-		 * Account linking is stated explicitly.
-		 *
-		 * Trusted providers only, and only ones that verify the address they
-		 * assert. An unverified email is not linked automatically.
-		 */
+		// Linking trusts only a provider that verifies the address it asserts.
 		account: {
 			accountLinking: {
 				enabled: true,
@@ -431,47 +282,17 @@ export function createAuth() {
 		},
 
 		advanced: {
-			/**
-			 * Client address for the rate limiter.
-			 *
-			 * The backend writes one address — the one Express resolved — into
-			 * this header and removes any inbound value first. Listing it here
-			 * replaces the default `x-forwarded-for` read, which rejects a
-			 * multi-entry chain and then shares one per-path bucket.
-			 * `trustedProxies` stays unset; those ranges are managed outside
-			 * this repo.
-			 */
+			// The default `x-forwarded-for` read rejects a chain, then shares one bucket per path.
 			ipAddress: {
 				ipAddressHeaders: [AUTH_CLIENT_ADDRESS_HEADER],
 			},
-			/**
-			 * Cookie attributes are pinned.
-			 *
-			 * The open question was which SameSite posture applies, because it gates how bad
-			 * the clickjacking is. The answer is `lax`, chosen not defaulted:
-			 *
-			 *  - `strict` breaks the OAuth return leg — the browser drops the
-			 *    cookie on the top-level redirect back from Google, so the user
-			 *    lands signed out.
-			 *  - `none` would let any site send the session cookie on cross-site
-			 *    requests, which is exactly the CSRF surface to avoid.
-			 *  - `lax` withholds the cookie on cross-site subrequests (the CSRF
-			 *    case) while allowing it on top-level navigations (the OAuth
-			 *    case).
-			 *
-			 * With `lax` here and the CSP's `frame-ancestors 'none'`, framing is closed
-			 * from both directions: the page cannot be framed, and even if it
-			 * were, the cookie would not ride a cross-site subrequest.
-			 */
-			// Leave forwarded-host selection off. The node adapter already builds
-			// the request URL from the Host header; trusting x-forwarded-host on
-			// top of the dynamic base URL would accept a client-supplied host.
+			// Trusting x-forwarded-host would accept a host the client supplied.
 			trustedProxyHeaders: false,
 			defaultCookieAttributes: {
 				httpOnly: true,
+				// `strict` drops the cookie on the way back from Google. `none` sends it cross-site (CSRF).
 				sameSite: "lax",
-				// Secure in production only: a Secure cookie is dropped over plain
-				// HTTP, which would break local development on http://localhost.
+				// Browsers drop a Secure cookie over plain HTTP, which local development uses.
 				secure: process.env.NODE_ENV === "production",
 				path: "/",
 			},
@@ -482,32 +303,14 @@ export function createAuth() {
 				},
 			}),
 		},
-		/**
-		 * The openAPI reference is a debug surface and is
-		 * registered only when API docs are enabled.
-		 *
-		 * It used to mount unconditionally, so `/api/v1/auth/reference` listed
-		 * every auth route in production. `buildAuthPlugins` applies
-		 * `isApiDocsEnabled` — the same rule the backend uses for Scalar and
-		 * `spec.json` — so the two cannot disagree.
-		 */
 		plugins: buildAuthPlugins(isApiDocsEnabled(process.env.NODE_ENV, authEnv.ENABLE_API_DOCS)),
 	})
 }
 
-/**
- * Default Better Auth instance.
- * This is the shared instance used across all apps.
- *
- * Lazy initialization to ensure environment variables are loaded before creating the instance.
- */
 type AuthInstance = ReturnType<typeof createAuth>
 
 let _auth: AuthInstance | null = null
 
-/**
- * Clear the cached auth instance. Call this when configuration changes.
- */
 export function clearAuthCache(): void {
 	_auth = null
 }
