@@ -29,7 +29,7 @@ const ASSIGNMENT = /^\w+=/
 function simpleCommands(text) {
 	const source = text
 		.replace(/\\\r?\n/g, " ")
-		.replace(/(<<-?\s*(["']?)(\w+)\2[^\n]*)\n[\s\S]*?\n\s*\3(?=\s|$)/g, "$1")
+		.replace(/(<<-?\s*(["']?)([\w-]+)\2[^\n]*)\n[\s\S]*?\n\s*\3(?=\s|$)/g, "$1")
 	/** @type {string[][]} */
 	const commands = []
 	/** @type {string[]} */
@@ -101,23 +101,37 @@ function substitution(source, start) {
 }
 
 const baseName = (/** @type {string} */ word) => word.split(/[/\\]/).at(-1) ?? ""
-const isLauncher = (/** @type {string} */ word) =>
-	/[/\\]/.test(word) && /^impeccable(?:\.cmd|\.exe)?$/.test(baseName(word))
+const isImpeccable = (/** @type {string} */ word) =>
+	/^impeccable(?:\.cmd|\.exe)?$/.test(baseName(word))
 
-/** @param {string[]} words */
+/**
+ * Whether the program these words start is Impeccable, also behind a runner
+ * such as `timeout` or `npx`. A mere argument with that name doesn't count.
+ *
+ * @param {string[]} words
+ * @returns {boolean}
+ */
 function startsImpeccable(words) {
 	const at = words.findIndex(word => !KEYWORDS.has(word) && !ASSIGNMENT.test(word))
 	if (at === -1) return false
 	const name = baseName(words[at])
 	const args = words.slice(at + 1)
-	if (/^impeccable(?:\.cmd|\.exe)?$/.test(name)) return true
+	if (isImpeccable(name)) return true
 	if (PACKAGE_MANAGERS.has(name)) {
-		const runs = /x$/.test(name) || args.some(arg => RUNS_A_PACKAGE.has(arg))
-		return runs && args.some(arg => /^impeccable(?:@|$)/.test(arg))
+		const rest = args.filter(arg => !arg.startsWith("-"))
+		const isPackage = (/** @type {string | undefined} */ word) =>
+			/^impeccable(?:@|$)/.test(word ?? "")
+		const direct = name.endsWith("x") || isPackage(rest[0])
+		const program = rest.slice(direct ? 0 : rest.findIndex(arg => RUNS_A_PACKAGE.has(arg)) + 1)
+		return isPackage(program[0]) || startsImpeccable(program)
 	}
+	const exec = name === "find" ? args.findIndex(arg => /^-exec(?:dir)?$/.test(arg)) : -1
+	if (exec !== -1) return startsImpeccable(args.slice(exec + 1))
+	if (!RUNNERS.has(name) || nestedText(words)) return false
 	if (name === "command" && /^-[vV]$/.test(args[0] ?? "")) return false
 	if (SHELLS.has(name) && args.includes("-n")) return false
-	return RUNNERS.has(name) && args.some(isLauncher)
+	const program = args.findIndex(arg => !/^-|^[\d.]+[smhd]?$/.test(arg))
+	return program !== -1 && startsImpeccable(args.slice(program))
 }
 
 /** @param {string[]} words */
@@ -174,7 +188,11 @@ export function verdict(command, tool = "Bash") {
 			return { decision: "ask", reason: "This controls a browser that is already open." }
 		}
 		const saved = args.indexOf("state-save")
-		if (saved !== -1 && !/(?:^|\/)\.artifacts\//.test(args[saved + 1] ?? "")) {
+		if (
+			saved !== -1 &&
+			!args.includes("--help") &&
+			!/(?:^|\/)\.artifacts\//.test(args[saved + 1] ?? "")
+		) {
 			return {
 				decision: "deny",
 				reason:
