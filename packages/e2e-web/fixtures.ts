@@ -157,7 +157,6 @@ export async function signOutCompletely(page: Page): Promise<void> {
 function signOutRetryDelayMs(retryAfterHeader: string | undefined): number {
 	const seconds = Number(retryAfterHeader)
 	if (!Number.isFinite(seconds) || seconds < 0) return 11_000
-	// The API's credential rate-limit window is 60s.
 	return Math.min(seconds + 1, 61) * 1_000
 }
 
@@ -170,7 +169,6 @@ function processAlive(pid: number): boolean {
 	}
 }
 
-// Sign-out shares the API's credential rate limit, so workers take turns.
 async function withSignOutTurn<T>(body: () => Promise<T>): Promise<T> {
 	const started = Date.now()
 	fs.mkdirSync(path.dirname(SIGN_OUT_TURN), { recursive: true })
@@ -263,7 +261,6 @@ type SessionRecoveryPage = Page & {
 	__e2eSkipSessionRecovery?: boolean
 }
 
-// The server renders a rate-limited session read as signed out, so the route is opened again.
 export function installSessionReadRecovery(page: Page): void {
 	const tagged = page as SessionRecoveryPage
 	if (tagged.__e2eSessionReadRecovery) return

@@ -153,6 +153,17 @@ describe("wiring", () => {
 		})
 	})
 
+	it("trusts a pattern that is not a URL, but never builds a link from it", async () => {
+		const options = await optionsWith({
+			BETTER_AUTH_TRUSTED_ORIGINS: "*.example.com,https://app.example.com",
+		})
+		expect(options.trustedOrigins).toEqual(["*.example.com", "https://app.example.com"])
+		expect(options.baseURL).toEqual({
+			allowedHosts: ["app.example.com"],
+			fallback: "https://app.example.com",
+		})
+	})
+
 	it("uses BETTER_AUTH_URL when it is set", async () => {
 		const options = await optionsWith({ BETTER_AUTH_URL: "https://api.example.com" })
 		expect(options.baseURL).toBe("https://api.example.com")

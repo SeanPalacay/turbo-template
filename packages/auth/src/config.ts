@@ -79,9 +79,7 @@ function resolveAuthBaseURL(): string | { allowedHosts: string[]; fallback?: str
 	for (const origin of origins) {
 		try {
 			allowedHosts.add(new URL(origin).host)
-		} catch {
-			// `trustedOrigins` still receives an entry that is not a URL.
-		}
+		} catch {}
 	}
 	const hosts = [...allowedHosts]
 	if (hosts.length === 0) hosts.push("localhost")
