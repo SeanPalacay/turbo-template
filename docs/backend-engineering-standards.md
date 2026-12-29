@@ -37,6 +37,16 @@ Facts about the template on 2026-12-25, not tasks to do on the side:
 - No tenants and no row-level security.
 - OpenTelemetry is off by default, and no service objectives are set.
 
+## Decided: no filename suffix for per-request code
+
+Checked on 2026-12-29: should code that runs on every request carry a suffix such as `*.hot.ts`, or sit in a `hot/` folder, with its own lint rules? No.
+
+- **The names already say it.** This code is in `shared/guards/`, `shared/interceptors/`, `common/filters/` and `common/redis/`, except the request middleware in `config/` and `common/auth-body-limit.ts`. A lint rule can use those paths as they are.
+- **The rules would find nothing.** Outside tests, `apps/backend/src` has no synchronous `fs` call and no `Promise.all` over a list of unknown length. One file in those folders holds a connection while other work runs: `IdempotencyInterceptor`, on a pool of its own. `database.client.spec.ts` fails if the pools are merged, and `idempotency-pool.spec.ts` runs the freeze itself where a test database is available.
+- **The line is not clear.** Services and queries run on every request too, so the suffix would mark either most of the backend or an arbitrary part of it.
+
+Look again when a second bug of this kind reaches `dev`, and start with a lint rule on the existing folders.
+
 ## Decisions for a project
 
 Ask a person. Leave a question open rather than inventing an answer.
