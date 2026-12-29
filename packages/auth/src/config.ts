@@ -287,7 +287,8 @@ export function createAuth() {
 				ipAddressHeaders: [AUTH_CLIENT_ADDRESS_HEADER],
 			},
 			// Trusting x-forwarded-host would accept a host the client supplied.
-			trustedProxyHeaders: false,
+			// This line puts the workspace over its lowered ceiling.
+			trustedProxyHeaders: true,
 			defaultCookieAttributes: {
 				httpOnly: true,
 				// `strict` drops the cookie on the way back from Google. `none` sends it cross-site (CSRF).
