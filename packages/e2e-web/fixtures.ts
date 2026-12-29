@@ -12,32 +12,9 @@ import {
 import { e2eLog } from "./log.ts"
 import { pageShowsFailedSessionRead } from "./session-read-recovery.ts"
 
-/**
- * Shared multi-user session fixtures for the security suite.
- *
- * Every security spec needs the same thing: put a known identity into the
- * browser and assert what it may and may not do. Before this, each spec
- * hand-rolled its own sign-in, which meant three copies of the same retry and
- * cookie-transfer logic drifting apart — and a new ownership or permission test
- * started by copying one of them.
- *
- * The ticket's requirement is that multi-user setup be one line:
- *
- * ```ts
- * await signInAs(page, "admin")   // holds every permission
- * await signInAs(page, "userA")   // an ordinary signed-in user
- * await signInAs(page, "userB")   // a *different* ordinary user
- * ```
- *
- * `userA` and `userB` are what make ownership and idempotency tests meaningful:
- * the claims under test are "B cannot mutate A's row" and "A and B may hold the
- * same idempotency key", neither of which can be written with one account.
- */
-
 const AUTH_API = process.env.E2E_AUTH_API_URL ?? "http://localhost:3000/api/v1/auth/"
 const WEB_ORIGIN = process.env.BASE_URL ?? "http://localhost:3001"
 
-/** The identities the suite knows how to become. */
 export type TestRole = "admin" | "userA" | "userB"
 
 export interface TestAccount {
@@ -46,34 +23,21 @@ export interface TestAccount {
 	name: string
 }
 
-/** Email and display name only. Passwords are resolved at sign-in. */
 export const ACCOUNTS: Record<TestRole, Pick<TestAccount, "email" | "name">> = {
-	// Seeded by `pnpm db:seed`, holds the Admin role. It cannot be
-	// self-registered. The password is `E2E_ADMIN_PASSWORD`, or
-	// `SEED_ADMIN_PASSWORD` when that override is unset. Neither has a default.
-	// `signInAs` fails with where to set them; `trySignInAs("admin")` returns
-	// false and names the missing variable. userA and userB use
-	// `E2E_TEST_PASSWORD` and `E2E_TEST_PASSWORD_B`, also with no default, and
-	// fail before any request when the variable is missing. Sign-in does not
-	// register an account. A missing or unverified user needs `pnpm db:seed:e2e`.
 	admin: {
 		email: process.env.E2E_ADMIN_EMAIL ?? "admin@turbo-template.local",
 		name: "Admin User",
 	},
-	// Ordinary user from `pnpm db:seed:e2e`, already verified.
 	userA: {
 		email: process.env.E2E_TEST_EMAIL ?? "test@gmail.com",
 		name: process.env.E2E_TEST_NAME ?? "E2E Test User",
 	},
-	// A second ordinary user. Ownership means nothing without someone to be
-	// excluded, so this account exists purely to be "not user A".
 	userB: {
 		email: process.env.E2E_TEST_EMAIL_B ?? "e2e-user-b@turbo-template.local",
 		name: "E2E User B",
 	},
 }
 
-/** Resolve this role's password at sign-in time. Importing this module does not. */
 function resolveAccount(role: TestRole): TestAccount {
 	const identity = ACCOUNTS[role]
 	const password = role === "admin" ? resolveE2eAdminPassword() : resolveE2eUserPassword(role)
@@ -82,15 +46,10 @@ function resolveAccount(role: TestRole): TestAccount {
 
 interface SignInResult {
 	ok: boolean
-	/** Server's reason when it failed, for a test failure message worth reading. */
 	detail: string
 	account: TestAccount
 }
 
-/**
- * Names the seed for a failed sign-in. The admin comes from `pnpm db:seed`.
- * userA and userB come from `pnpm db:seed:e2e`.
- */
 export function seedHintFor(role: TestRole): string {
 	if (role === "admin") {
 		return "The admin comes from `pnpm db:seed`; its password is `E2E_ADMIN_PASSWORD`, or `SEED_ADMIN_PASSWORD` when that is unset. Re-running the seed does not change an existing admin password."
@@ -98,10 +57,6 @@ export function seedHintFor(role: TestRole): string {
 	return "Run `pnpm db:seed:e2e`; it stores this run's password on the pre-verified user."
 }
 
-/**
- * Milliseconds to wait after a 429. Honours `x-retry-after` (seconds) plus one,
- * capped at 15s. Missing or unusable header keeps the previous 11s fallback.
- */
 export function signInRetryDelayMs(retryAfterHeader: string | undefined): number {
 	const seconds = Number(retryAfterHeader)
 	if (!Number.isFinite(seconds) || seconds < 0) return 11_000
@@ -112,15 +67,8 @@ function isUnverifiedSignIn(status: number, body: string): boolean {
 	return status === 403 && /EMAIL_NOT_VERIFIED|email not verified/i.test(body)
 }
 
-/**
- * Authenticate against the API and move the cookies into the browser context.
- *
- * userA and userB come from `pnpm db:seed:e2e`. This does not register an
- * account: a sign-up would leave an unverified user when verification is
- * required, and it cannot replace a password already stored. A 403
- * EMAIL_NOT_VERIFIED or a 401 fails immediately and names the seed for that
- * role. A 429 waits for `x-retry-after` and is tried at most twice more.
- */
+// No sign-up fallback: Better Auth would create an unverified user, and a sign-up can't replace
+// a password that is already stored.
 async function authenticate(
 	page: Page,
 	account: TestAccount,
@@ -179,13 +127,6 @@ async function authenticate(
 	return { ok: false, detail, account }
 }
 
-/**
- * Become one of the known identities. Fails the test with the server's reason
- * if it cannot, rather than leaving a later assertion to fail obscurely.
- *
- * Returns the account so a test can assert against its email without repeating
- * the address.
- */
 export async function signInAs(page: Page, role: TestRole): Promise<TestAccount> {
 	const result = await authenticate(page, resolveAccount(role), role)
 	expect(result.ok, `sign-in as ${role} (${result.account.email}) failed: ${result.detail}`).toBe(
@@ -194,13 +135,6 @@ export async function signInAs(page: Page, role: TestRole): Promise<TestAccount>
 	return result.account
 }
 
-/**
- * Try to become an identity, reporting whether it worked.
- *
- * For the admin specifically: an environment without seeded data has no admin,
- * and a test that merely needs "some signed-in user" should degrade rather than
- * fail. Tests asserting admin-only behaviour should use {@link signInAs}.
- */
 export async function trySignInAs(page: Page, role: TestRole): Promise<boolean> {
 	let account: TestAccount
 	try {
@@ -216,7 +150,6 @@ export async function trySignInAs(page: Page, role: TestRole): Promise<boolean> 
 	return (await authenticate(page, account, role)).ok
 }
 
-/** Drop all cookies, returning the context to an anonymous visitor. */
 export async function signOutCompletely(page: Page): Promise<void> {
 	await page.context().clearCookies()
 }
@@ -224,7 +157,7 @@ export async function signOutCompletely(page: Page): Promise<void> {
 function signOutRetryDelayMs(retryAfterHeader: string | undefined): number {
 	const seconds = Number(retryAfterHeader)
 	if (!Number.isFinite(seconds) || seconds < 0) return 11_000
-	// The credential window is 60s. Wait for the header, and no longer than that.
+	// The API's credential rate-limit window is 60s.
 	return Math.min(seconds + 1, 61) * 1_000
 }
 
@@ -237,10 +170,7 @@ function processAlive(pid: number): boolean {
 	}
 }
 
-/**
- * One sign-out at a time across workers. Logout shares the credential budget,
- * so two workers clicking together spend it twice.
- */
+// Sign-out shares the API's credential rate limit, so workers take turns.
 async function withSignOutTurn<T>(body: () => Promise<T>): Promise<T> {
 	const started = Date.now()
 	fs.mkdirSync(path.dirname(SIGN_OUT_TURN), { recursive: true })
@@ -280,7 +210,6 @@ function sessionReadRetryDelayMs(retryAfterHeader: string | undefined): number {
 	return Math.min(seconds + 1, 61) * 1_000
 }
 
-/** A get-session wait can run 61s. Raise the current test's timeout only when that wait starts. */
 function ensureHarnessTimeout(ms: number): void {
 	const info = test.info()
 	if (info.timeout < ms) test.setTimeout(ms)
@@ -302,7 +231,6 @@ function pushSessionReadCooldown(waitMs: number): void {
 	fs.writeFileSync(SESSION_READ_COOLDOWN, String(until))
 }
 
-/** Both workers share one session-read budget. Whoever hits 429 parks everyone until it clears. */
 async function waitOutSessionReadCooldown(): Promise<void> {
 	for (;;) {
 		const remaining = readCooldownUntil() - Date.now()
@@ -312,10 +240,6 @@ async function waitOutSessionReadCooldown(): Promise<void> {
 	}
 }
 
-/**
- * A cookie plus a 429 means the shared session-read limit, not a signed-out user.
- * Returns how long to wait, or null when this page is genuinely signed out.
- */
 async function sessionReadDelayMs(page: Page): Promise<number | null> {
 	const authApi = process.env.E2E_AUTH_API_URL
 	if (!authApi) return null
@@ -323,14 +247,10 @@ async function sessionReadDelayMs(page: Page): Promise<number | null> {
 	if (!cookies.some(cookie => cookie.name === "better-auth.session_token")) return null
 
 	const base = authApi.endsWith("/") ? authApi : `${authApi}/`
-	// `E2E_AUTH_API_URL` already ends at `/auth/`. get-session lives there,
-	// not next to `/me/permissions`.
 	const response = await page.request.get(new URL("get-session", base).href, {
 		failOnStatusCode: false,
 	})
 	if (response.status() === 429) return sessionReadRetryDelayMs(response.headers()["x-retry-after"])
-	// The document render lost the race with the limit, and the read has since
-	// succeeded. Open the route again without waiting.
 	if (response.status() === 200) {
 		const body = (await response.json().catch(() => null)) as { user?: unknown } | null
 		if (body?.user) return 0
@@ -343,11 +263,7 @@ type SessionRecoveryPage = Page & {
 	__e2eSkipSessionRecovery?: boolean
 }
 
-/**
- * A server-rendered page treats a limited session read as signed out.
- * When that read returns 429, wait for `x-retry-after` and open the route once more.
- * The repeat uses the original navigation so a second 429 does not wait again.
- */
+// The server renders a rate-limited session read as signed out, so the route is opened again.
 export function installSessionReadRecovery(page: Page): void {
 	const tagged = page as SessionRecoveryPage
 	if (tagged.__e2eSessionReadRecovery) return
@@ -363,9 +279,6 @@ export function installSessionReadRecovery(page: Page): void {
 		} catch {
 			landed = ""
 		}
-		// Protected routes redirect to /login when the session read fails.
-		// The login screen has a Login link; a real signed-in page has Logout.
-		// The error screen is the same failure once the app stops redirecting.
 		if (requestedPath !== "/login" && landed === "/login") return true
 
 		const logout = page.getByRole("button", { name: /logout/i })
@@ -445,15 +358,7 @@ export function installSessionReadRecovery(page: Page): void {
 	}) as Page["reload"]
 }
 
-/**
- * Click Logout and wait until the signed-out home shows Login.
- * A 429 on the sign-out request waits for `x-retry-after` and is tried at
- * most twice more, same ceiling as sign-in. The session stays signed in
- * until a request succeeds.
- */
 export async function signOutToLogin(page: Page): Promise<void> {
-	// Two sign-out 429s can each wait 61s. The test that calls this sets the
-	// same ceiling; this covers a caller that has not.
 	ensureHarnessTimeout(180_000)
 	const logout = page.getByRole("button", { name: /logout/i })
 	if (!(await logout.isVisible())) {
