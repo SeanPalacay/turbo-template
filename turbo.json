@@ -42,6 +42,10 @@
 			"cache": true,
 			"outputs": ["coverage/**"]
 		},
+		"//#test:rules": {
+			"cache": false,
+			"inputs": ["scripts/**", ".ruler/**", ".claude/settings.json", ".impeccable/config.json"]
+		},
 		"test:cov": {
 			"dependsOn": ["^build", "^test:cov"],
 			"cache": true,

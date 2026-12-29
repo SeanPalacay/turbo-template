@@ -14,6 +14,8 @@ const bannedPackages = <String, String>{
   'flutter_bloc': 'Riverpod',
   'bloc': 'Riverpod',
   'get': 'Riverpod and go_router',
+  'flutter_driver': 'integration_test',
+  'material_ui': 'package:flutter/material.dart',
 };
 
 /// An `import` / `export` directive, up to its `;`, including conditional
@@ -68,6 +70,18 @@ void main() {
       expect(
         bannedImports("export 'package:flutter_bloc/flutter_bloc.dart';"),
         ['flutter_bloc (use Riverpod)'],
+      );
+    });
+
+    test('flags the packages that other Flutter guides add', () {
+      expect(bannedImports("import 'package:material_ui/material_ui.dart';"), [
+        'material_ui (use package:flutter/material.dart)',
+      ]);
+      expect(
+        bannedDependencies(
+          'dev_dependencies:\n  flutter_driver:\n    sdk: x\n',
+        ),
+        ['flutter_driver'],
       );
     });
 

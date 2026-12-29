@@ -10,7 +10,7 @@
 			"persistent": true
 		},
 		"test": {
-			"dependsOn": ["$TURBO_EXTENDS$", "test:markdown"],
+			"dependsOn": ["$TURBO_EXTENDS$", "test:markdown", "//#test:rules"],
 			"inputs": [
 				"$TURBO_DEFAULT$",
 				"$TURBO_ROOT$/apps/backend/src/modules/**",
@@ -27,7 +27,7 @@
 			]
 		},
 		"test:cov": {
-			"dependsOn": ["$TURBO_EXTENDS$", "test:markdown"],
+			"dependsOn": ["$TURBO_EXTENDS$", "test:markdown", "//#test:rules"],
 			"inputs": [
 				"$TURBO_DEFAULT$",
 				"$TURBO_ROOT$/apps/backend/src/modules/**",

@@ -98,7 +98,7 @@ Then open a new agent session, so it finds the generated skills. If you cloned t
 
 ## What the review found
 
-- **`impeccable`** runs a native program. The launcher refuses a download whose SHA-256 differs from `engine-checksums.txt`. The release has no build attestation, and the macOS file is not signed by an identified developer, so you are trusting that repository. Usage data is sent only after a person says yes; `.impeccable/config.json` turns it off for everyone, along with update checks and edit hooks. A new visual concept can still ask impeccable.style for ideas, unless `IMPECCABLE_OFFLINE=1` is set. The files for its live mode are present but not used.
+- **`impeccable`** runs a native program. The launcher refuses a download whose SHA-256 differs from `engine-checksums.txt`. The release has no build attestation, and the macOS file is not signed by an identified developer, so you are trusting that repository. Usage data is sent only after a person says yes; `.impeccable/config.json` turns it off for everyone, along with update checks and edit hooks. A new visual concept can still ask impeccable.style for ideas, unless `IMPECCABLE_OFFLINE=1` is set. Agents run it through `scripts/impeccable.mjs`, which sets that and refuses the commands that install, sign in or start live mode. A Claude Code hook in `.claude/settings.json` refuses the launcher itself. It needs Claude Code 2.1.295 or later, started in the repository root, and Node; without Node, the commands it watches are blocked. The PowerShell half has only been tested on its own, not on Windows. Other agents have only the written rule.
 - **`ui-ux-pro-max`** reads local files. It writes only with `--persist`, `--preview` or `--output-dir`.
 - **`playwright-cli`** can run code in a page and attach to a real browser. We removed the line that approved its commands in advance. It brings its own Playwright, a 1.67 alpha, next to the 1.64 that runs the tests. The two do not share a version.
 - **The GSAP skills** have no scripts. They tell agents to run `npm install`, to recommend GSAP for any animation, and in one sample to stop every ScrollTrigger on the page. The overrides replace all three.
@@ -115,7 +115,7 @@ Then open a new agent session, so it finds the generated skills. If you cloned t
 2. Read the diff from the pinned revision: instructions, scripts, network use, permissions and license.
 3. Replace the folder under `.ruler/skills/`, keep our `SOURCE.md`, and apply the change it lists. For `playwright-cli`, change the package version too.
 4. Update the revision here and in `SOURCE.md`, and the hashes in `scripts/vendored-skills.json`.
-5. Run `node --test scripts/vendored-skills.test.mjs`, `pnpm ruler:apply` and a small task that uses the skill.
+5. Run `node --test scripts/vendored-skills.test.mjs` and `pnpm test:rules`. A new `impeccable` command fails the second until you allow or refuse it in `scripts/impeccable.mjs` and its test. Then run `pnpm ruler:apply` and a small task that uses the skill.
 
 The two motion repositories move as sets: update every folder from one repository to the same commit, and read again whatever the overrides rule out.
 
@@ -147,4 +147,4 @@ Delete the folders in the motion table, `creative-motion` and `motion-browser-re
 
 ## Remove the frontend skills
 
-Delete their folders under `.ruler/skills/`, `scripts/vendored-skills.*`, `.impeccable/` and `packages/e2e-web/.playwright/`. Run `pnpm -F @repo/e2e-web remove @playwright/cli`, remove the mentions in `.ruler/`, `README.md` and `.claude/agents/web-frontend-developer.md`, and run `pnpm ruler:apply`.
+Delete their folders under `.ruler/skills/`, `scripts/vendored-skills.*`, `scripts/impeccable.*`, `scripts/agent-guard.*`, the hooks in `.claude/settings.json`, `.impeccable/` and `packages/e2e-web/.playwright/`. Run `pnpm -F @repo/e2e-web remove @playwright/cli`, take the two deleted tests out of the `test:rules` script, remove the mentions in `.ruler/`, `README.md` and `.claude/agents/web-frontend-developer.md`, and run `pnpm ruler:apply`.

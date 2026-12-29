@@ -1,0 +1,64 @@
+{
+	"hooks": {
+		"PreToolUse": [
+			{
+				"matcher": "Bash",
+				"hooks": [
+					{
+						"type": "command",
+						"if": "Bash(*impeccable*)",
+						"command": "node",
+						"args": ["${CLAUDE_PROJECT_DIR}/scripts/agent-guard.mjs"],
+						"timeout": 10,
+						"onFailure": "block"
+					},
+					{
+						"type": "command",
+						"if": "Bash(*search.py*)",
+						"command": "node",
+						"args": ["${CLAUDE_PROJECT_DIR}/scripts/agent-guard.mjs"],
+						"timeout": 10,
+						"onFailure": "block"
+					},
+					{
+						"type": "command",
+						"if": "Bash(*playwright-cli*)",
+						"command": "node",
+						"args": ["${CLAUDE_PROJECT_DIR}/scripts/agent-guard.mjs"],
+						"timeout": 10,
+						"onFailure": "block"
+					}
+				]
+			},
+			{
+				"matcher": "PowerShell",
+				"hooks": [
+					{
+						"type": "command",
+						"if": "PowerShell(*impeccable*)",
+						"command": "node",
+						"args": ["${CLAUDE_PROJECT_DIR}/scripts/agent-guard.mjs"],
+						"timeout": 10,
+						"onFailure": "block"
+					},
+					{
+						"type": "command",
+						"if": "PowerShell(*search.py*)",
+						"command": "node",
+						"args": ["${CLAUDE_PROJECT_DIR}/scripts/agent-guard.mjs"],
+						"timeout": 10,
+						"onFailure": "block"
+					},
+					{
+						"type": "command",
+						"if": "PowerShell(*playwright-cli*)",
+						"command": "node",
+						"args": ["${CLAUDE_PROJECT_DIR}/scripts/agent-guard.mjs"],
+						"timeout": 10,
+						"onFailure": "block"
+					}
+				]
+			}
+		]
+	}
+}
