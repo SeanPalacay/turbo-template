@@ -15,7 +15,7 @@ export function browserTracesSampleRate(configured: number | undefined): number 
 	return configured ?? 0.1
 }
 
-// `Sentry.init` accepts a malformed DSN, logs nothing and then drops every event.
+// `Sentry.init` accepts a malformed DSN and then drops every event.
 export function isParseableSentryDsn(dsn: string | undefined): boolean {
 	if (!dsn) {
 		return false
@@ -99,7 +99,7 @@ const urlKeys = new Set(["url", "href", "link", "location", "referrer", "to", "f
 // `state` and `code` are credentials only as query parameters, so field names miss them.
 const BREADCRUMB_QUERY_KEYS = ["query", "query_string", "params", "http.query"] as const
 
-// A cyclic payload would hang `beforeSend` without a bound.
+// A payload can contain itself, and would overflow the stack in `beforeSend`.
 const MAX_SCRUB_DEPTH = 4
 
 function scrubValue(value: unknown, depth: number): unknown {
