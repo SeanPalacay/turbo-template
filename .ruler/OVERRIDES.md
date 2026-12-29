@@ -36,7 +36,7 @@
 - **Enforced** — Claude Code asks a person before `--persist` or `--force`: `scripts/agent-guard.mjs`. With another agent, ask first.
 - **Not enforceable** — Run `python3 .claude/skills/ui-ux-pro-max/scripts/search.py "<query>" --domain <domain>` from the root. If Python 3 is missing, say so; don't install it.
 - **Not enforceable** — Results are suggestions. Don't adopt a generated palette without approval. Its step "REQUIRED for new pages" does not apply here.
-- Skip its GSAP presets and any advice to add a package. Whether a package is needed is a person's decision.
+- **Not enforceable** — Skip its GSAP presets and any advice to add a package. Whether a package is needed is a person's decision.
 
 ### Other design skills
 
