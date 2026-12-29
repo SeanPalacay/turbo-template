@@ -289,7 +289,7 @@ function initializeSentry(): SentryDiagnostics {
 				? 0
 				: samplingContext.inheritOrSampleWith(tracesSampleRate),
 		beforeSend: event => scrubSentryEvent(event),
-		// `beforeSend` doesn't run for transactions, and the SDK copies every request header onto them.
+		// `beforeSend` doesn't run for transactions, and they carry `authorization` and `cookie` too.
 		beforeSendTransaction: event => scrubSentryEvent(event),
 		beforeSendSpan: span => scrubSentrySpan(span),
 		beforeBreadcrumb: breadcrumb => scrubSentryBreadcrumb(breadcrumb),

@@ -69,7 +69,7 @@ export const authEnv = createEnv({
  */
 export const AUTH_BASE_PATH = "/auth"
 
-// Better Auth 1.6 warns at init without a base URL, so one is derived from the trusted origins.
+// Better Auth warns at init without a base URL. A trusted host keeps the request's own origin.
 function resolveAuthBaseURL(): string | { allowedHosts: string[]; fallback?: string } {
 	const configured = process.env.BETTER_AUTH_URL
 	if (configured) return configured
@@ -209,7 +209,7 @@ export function createAuth() {
 		emailAndPassword: {
 			enabled: true,
 			requireEmailVerification: verificationRequired,
-			// Swallowed: a delivery error would tell a caller which addresses have an account.
+			// Swallowed, though better-auth 1.7 also does: an error could show which addresses exist.
 			sendResetPassword: async ({ user, token }) => {
 				try {
 					const resetUrl = `${appWebUrl}/reset-password?token=${token}`
@@ -243,10 +243,10 @@ export function createAuth() {
 		trustedOrigins: parseOriginList(authEnv.BETTER_AUTH_TRUSTED_ORIGINS),
 
 		session: {
-			expiresIn: 60 * 60 * 24 * 7, // 7 days
-			updateAge: 60 * 60 * 24, // 1 day
+			expiresIn: 60 * 60 * 24 * 7,
+			updateAge: 60 * 60 * 24,
 			// Above 0: a Google-only user has no password, so a fresh session is their proof.
-			freshAge: 60 * 60 * 24, // 1 day
+			freshAge: 60 * 60 * 24,
 			// Off: a cached session keeps working after it is revoked.
 			cookieCache: { enabled: false },
 		},

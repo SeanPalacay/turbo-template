@@ -23,6 +23,13 @@ const OPTIONAL = [
 	"ENABLE_API_DOCS",
 	"AUTH_RATE_LIMIT_WINDOW",
 	"AUTH_RATE_LIMIT_MAX",
+	"SMTP_HOST",
+	"SMTP_PORT",
+	"SMTP_USER",
+	"SMTP_PASS",
+	"SMTP_SECURE",
+	"MAIL_FROM",
+	"APP_WEB_URL",
 ]
 
 async function load(environment: Record<string, string | undefined> = {}) {
@@ -69,7 +76,9 @@ afterEach(() => {
 
 describe("environment", () => {
 	it("is validated in CI too", async () => {
-		await expect(load({ CI: "true", BETTER_AUTH_SECRET: undefined })).rejects.toThrow()
+		await expect(load({ CI: "true", BETTER_AUTH_SECRET: undefined })).rejects.toThrow(
+			"Invalid environment variables"
+		)
 	})
 
 	it("leaves ENABLE_API_DOCS unset, so the shared rule can tell it from false", async () => {
@@ -112,8 +121,52 @@ describe("email verification", () => {
 	})
 })
 
+describe("wiring", () => {
+	it("keeps bound values out of a failed query's error", async () => {
+		const options = await optionsWith()
+		const failure = await options
+			.database(options)
+			.findOne({ model: "user", where: [{ field: "email", value: "secret@example.com" }] })
+			.then(
+				() => null,
+				(error: unknown) => error as Error
+			)
+		expect(failure?.message).toContain("params: [REDACTED]")
+		expect(`${failure?.message}${failure?.stack}`).not.toContain("secret@example.com")
+	})
+
+	it("lists the auth routes in development only", async () => {
+		const ids = async (NODE_ENV: string) =>
+			(await optionsWith({ NODE_ENV })).plugins.map(plugin => plugin.id)
+		expect(await ids("production")).toEqual([])
+		expect(await ids("development")).toEqual(["open-api"])
+	})
+
+	it("trims the trusted origins and drops empty ones", async () => {
+		const options = await optionsWith({
+			BETTER_AUTH_TRUSTED_ORIGINS: "http://localhost:3001, https://app.example.com,",
+		})
+		expect(options.trustedOrigins).toEqual(["http://localhost:3001", "https://app.example.com"])
+		expect(options.baseURL).toEqual({
+			allowedHosts: ["localhost:3001", "app.example.com"],
+			fallback: "http://localhost:3001",
+		})
+	})
+
+	it("uses BETTER_AUTH_URL when it is set", async () => {
+		const options = await optionsWith({ BETTER_AUTH_URL: "https://api.example.com" })
+		expect(options.baseURL).toBe("https://api.example.com")
+	})
+
+	it("counts rate limits in the host's store", async () => {
+		const options = await optionsWith()
+		const { rateLimitStorage } = await import("./rate-limit-storage.js")
+		expect(options.rateLimit.customStorage).toBe(rateLimitStorage)
+	})
+})
+
 describe("password reset", () => {
-	it("answers the same when delivery fails, and logs neither address nor link", async () => {
+	it("resolves when delivery fails, and logs neither address nor link", async () => {
 		sendMail.mockRejectedValue(new Error("ECONNREFUSED smtp.internal:587"))
 		const options = await optionsWith()
 		await expect(options.emailAndPassword.sendResetPassword(mail)).resolves.toBeUndefined()
@@ -128,6 +181,16 @@ describe("rate limits", () => {
 		const { rateLimit } = await optionsWith()
 		expect(rateLimit.customRules["/get-session"]).toEqual({ window: 60, max: 500 })
 		expect(rateLimit.max).toBe(10)
+	})
+
+	it("puts reset and verification emails on the configured budget", async () => {
+		const { rateLimit } = await optionsWith({
+			AUTH_RATE_LIMIT_WINDOW: "30",
+			AUTH_RATE_LIMIT_MAX: "7",
+		})
+		for (const [path, rule] of Object.entries(rateLimit.customRules)) {
+			if (path !== "/get-session") expect(rule, path).toEqual({ window: 30, max: 7 })
+		}
 	})
 
 	it("leaves the library's own limit on sign-in, sign-up and credential changes", async () => {
